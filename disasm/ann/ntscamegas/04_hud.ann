@@ -1,0 +1,332 @@
+# HUD, text output, hiscore table, stone guide.
+
+5E9E8 {
+UpdateHUD - per-frame status line: colour cycling, the current
+player's marker (blinks every 40 frames) and score.
+Glyphs go into bitplane 2 on screen row 0 and, as a second copy, into
+bitplane 5 at row 10, 8 pixels to the right (bitplane 5 selects the
+upper 16 colours, which the copper sets per band).
+Player 2's marker and score are 27 bytes further right.
+}
+5E9E8 : animate the text band colours
+5E9EC : a0 -> plane pointers
+5E9F2 : skip plane 1
+5E9F4 : a1 = plane 2
+5E9F6 : skip planes 3 ...
+5E9F8 : ... and 4
+5E9FA : a3 = plane 5
+5E9FC : row 10 ...
+5EA00 : ... +1 byte
+5EA02 : a2 -> font
+5EA08 : glyphs 10-12: player 1 marker
+5EA0C : player 1 playing?
+5EA18 : yes
+5EA1C : player 2: 27 bytes further right
+5EA24 : glyphs 13-15: player 2 marker
+5EA28 : blink timer
+5EA30 : first 40 frames: show the marker
+5EA3C : next 40 frames: ...
+5EA42 : ... glyph 44 (blank)
+5EA46 : 80 frames done?
+5EA52 : restart the cycle
+5EA5A : draw the 3-character marker
+5EA66 : 2-byte gap
+5EA6A : then the 7-digit score
+
+5EA70 {
+DrawScore7 - draw a 7-digit decimal number.
+In:  d1 = value, a1/a3 = destinations (two bitplanes).
+Each digit is found by repeated subtraction of 1000000, 100000 ... 1.
+}
+5EA70 : a0 -> font (digit n = glyph n)
+5EA76 : d0 = value
+5EA78 : d1 = digit counter
+5EA7A : millions
+5EA84 : hundred thousands
+5EA8E : ten thousands
+5EA98 : thousands
+5EAA2 : hundreds
+5EAAC : tens
+5EAB6 : units
+5EAC2 : count ...
+5EAC4 : ... how many times d2 fits
+5EACA : undo the last subtraction
+5EACC : d1 = digit
+5EACE : 7 bytes per glyph
+5EAD2 : a2 -> glyph ...
+5EAD6 : reset the counter, then draw it
+
+5EAD8 {
+DrawGlyph2 - copy one 8x7 glyph (a2) to two bitplanes (a1, a3) and
+step both one byte right. Row stride is 42 bytes.
+}
+5EAD8 : row 0
+5EADC : row 1
+5EAE4 : row 2
+5EAEC : row 3
+5EAF4 : row 4
+5EAFC : row 5
+5EB04 : row 6
+5EB0C : next column
+5EB0E : next column
+
+5EB12 {
+ColourCycle - every 5th call, scroll the colour values of the 8 MOVEs
+in the copper block at CycleTarget down by one and put a new colour
+at the top: the next step of a grey ramp (CycleRamp), ANDed with a
+tint mask that changes once per full ramp (CycleMaskTable).
+NOTE (original bug): CycleMaskTableEnd ($5FC34) is 7 words past the
+end of the 12-entry mask table, so the tint cycle also uses 7 code
+words of AttachBall1 as masks.
+}
+5EB12 : preserve d0
+5EB14 : delay counter
+5EB1C : not yet
+5EB20 : reload: every 5th frame
+5EB28 : a0 -> next ramp colour
+5EB2E : a1 -> copper block
+5EB34 : d0 = current tint mask
+5EB3A : scroll the 8 colour values down
+5EB64 : new top colour ...
+5EB68 : ... tinted
+5EB6C : next ramp entry
+5EB7C : end of the ramp?
+5EB86 : yes: restart the ramp ...
+5EB90 : ... and take the next tint mask
+5EBA2 : end of the mask table? (see bug note)
+5EBAC : yes: restart it
+5EBB6 : restore d0
+
+5EBBA {
+ScoreToText - d1 -> " 0001234" (leading space + 7 digits) in
+txt_ScoreDigits, used for the hiscore table.
+}
+5EBBA : a0 -> output
+5EBC0 : d0 = value
+5EBC4 : d1 = '0'
+5EBC8 : leading space
+5EBCC : millions
+5EBD6 : hundred thousands
+5EBE0 : ten thousands
+5EBEA : thousands
+5EBF4 : hundreds
+5EBFE : tens
+5EC08 : units (falls into the digit routine)
+5EC0E : count ...
+5EC10 : ... how many times d2 fits
+5EC16 : undo the last subtraction
+5EC18 : d1 = ASCII digit
+5EC1A : store it
+5EC1C : reset to '0'
+5EC22 : output buffer
+
+5EC32 {
+PrintCentred - print a string centred in the 40-column text area.
+In:  a0 = text, d1 = length, d0 = pixel row.
+Only bitplanes whose bit is set in PrintPlaneMask are written ($10:
+bitplane 5 only). Bytes are overwritten, so the blank glyph "@"
+clears a line. Space is skipped. ASCII '0' is glyph 0; characters
+below '0' map to glyph 75+ (c-'0'+75).
+}
+5EC32 : a1 -> plane pointers
+5EC38 : d2 = length
+5EC3A : 40 - length ...
+5EC40 : ... / 2 = starting column
+5EC42 : row * 42 bytes
+5EC46 : + column
+5EC48 : a3 -> font
+5EC4E : plane counter -1
+5EC54 : dbra count
+5EC56 : next plane
+5EC58 : characters to print
+5EC5A : a2 = plane
+5EC5C : print on this plane?
+5EC62 : no: next plane
+5EC66 : next character
+5EC6A : space?
+5EC6E : yes: just move on
+5EC72 : glyph = c - '0'
+5EC76 : digits/letters
+5EC7A : punctuation below '0'
+5EC7E : 7 bytes per glyph
+5EC82 : 7 rows
+5EC84 : copy a row
+5EC8C : next screen row
+5EC94 : back up 7 rows
+5EC9A : next column
+5ECA0 : next character
+5ECA4 : planes 0-4 done?
+5ECAF : $10 = write bitplane 5 only
+
+5ECB4 {
+DrawLives - draw one small icon per spare life at the bottom left
+(screen row 219). Each plane byte is (screen AND mask) OR icon; the
+same mask is also applied 5 lines lower.
+}
+5ECB4 : no spare lives?
+5ECC0 : (or negative)
+5ECC4 : a0 -> plane pointers
+5ECCA : a2 -> icon (3 rows per plane)
+5ECD0 : 5 planes
+5ECD2 : a3 -> mask
+5ECD8 : 3 rows
+5ECDA : a1 = plane
+5ECDC : row 219, column 0
+5ECE2 : icon byte for this row
+5ECE4 : mask byte
+5ECE8 : one icon per life
+5ECF0 : clear the icon area
+5ECF2 : draw the icon, next column
+5ECF4 : mask 5 rows lower too
+5ECF8 : next life
+5ECFC : next row ...
+5ED02 : ... back to column 0
+5ED08 : (no lives: one column less)
+5ED16 : next row
+5ED1A : next plane
+
+621DA {
+ShowHiscores - background, palette and the hiscore table.
+}
+621DA : draw the background tiles
+621DE : palette
+621E2 : title "THE BEST OF AMEGAS"
+621E8 : 18 characters
+621EA : row 40
+621EC : print centred
+621F0 : a0 -> first entry
+621F6 : 18 characters
+621F8 : row 70
+621FA : 10 entries
+62200 : print an entry
+62208 : 15 rows further down
+6220C : next entry (22 bytes)
+
+62216 {
+InsertHiscore - put Score into the hiscore table.
+Walks up from entry 10; every entry with a lower score moves down one
+place. The new entry gets the name " [[[" (filled in by EnterName).
+Out: BricksLeft = number of places climbed (0 = not in the table).
+Entry layout (22 bytes): " n[" rank, +4 " NNN" name, +$A " 0001234"
+score text, +$12 score.l.
+}
+62216 : d1 = score
+6221C : as text
+62220 : count of places climbed
+62226 : a1 -> ...
+6222C : ... entry 10
+62232 : a0 -> score text
+62238 : at most 10 entries
+6223A : entry's score
+6223E : better than ours?
+62244 : yes: stop here
+62248 : move this entry down one place: name
+6224E : score text
+6225A : score
+62260 : our score text into this place
+6226A : placeholder name " [[["
+62272 : our score
+6227A : one place up
+62280 : one more place climbed
+62288 : next
+
+6228E {
+EnterName - three letters chosen with the mouse.
+The letter is "@" + (mouse X & $FF) / 9, i.e. blank, A-Z, "[" and
+"\". The left button confirms each letter.
+}
+6228E : index of the new entry ...
+62290 : ... = 10 - places climbed
+62296 : * 22 bytes
+6229A : a0 -> ...
+622A0 : ... the entry
+622A2 : ... name field
+622A6 : reset the mouse position and BatX
+622B0 : 3 letters
+622B2 : keep BatX in 0-255
+622BA : d0 = BatX
+622C6 : / 9
+622CA : + '@'
+622CE : store the letter
+622D4 : redraw the table
+622D8 : read the mouse (moves BatX)
+622E0 : left button pressed?
+622E8 : no: keep choosing
+622EC : wait for release
+622F8 : next letter
+622FC : 3 done?
+
+62302 {
+ShowStoneGuide - "AMEGAS STONES": one example of each special stone
+with its description, then the credits.
+Uses player 1's brick map as scratch and background block 10.
+}
+62302 : background block 10 ...
+6230C : ... (+$1EA0)
+62316 : palette
+6231A : top text band off
+6231E : clear player 1's brick map
+62324 : $4B0 bytes
+62330 : draw from it
+6233C : a1 -> example stones
+62342 : strength/colour byte
+62344 : special type
+62346 : position in the map
+62348 : end marker?
+62350 : place the stone
+62354 : and its type
+6235C : draw them
+62360 : a0 -> description lines
+6236A : row
+6236C : byte column
+6236E : end marker?
+62376 : print with shadow
+62380 : examples: strength, type, offset.w (survivor, exit, power, jumper, spreader, killer, sheet)
+623A0 : text lines: row.b, column.b, text, 0 ($FF $FF ends)
+
+624CA {
+PrintAt - print a 0-terminated string with a drop shadow.
+In:  a0 = text, d0 = pixel row, d1 = byte column.
+Text pixels: plane 1 set, planes 2-4 cleared (colour 1). Plane 5 gets
+the glyph 7 rows lower and 8 pixels right (shadow).
+}
+624CA : a6 -> plane pointers
+624D0 : a1 = plane 1
+624D2 : a2 = plane 2
+624D4 : a3 = plane 3
+624D6 : a4 = plane 4
+624D8 : a5 = plane 5
+624DA : row * 42 ...
+624DE : ... + column
+624E0 : point every plane at it
+624EA : shadow: 7 rows lower, 1 byte right
+624F0 : a6 -> font
+624F8 : next character
+624FA : end of string?
+62500 : space?
+62508 : glyph = c - '0'
+6250C : digits/letters
+62510 : punctuation below '0'
+62514 : 7 bytes per glyph
+62518 : a6 -> glyph
+6251A : draw it
+6251E : next character
+62524 : space: just move right
+
+6252C {
+DrawGlyphShadowed - draw one glyph for PrintAt and move one column
+right.
+}
+6252C : keep the column pointers
+62530 : 7 rows
+62532 : glyph row
+62534 : shadow (plane 5)
+62536 : plane 1: set
+62538 : invert ...
+6253C : ... clear planes 2 ...
+6253E : ... 3 ...
+62540 : ... and 4
+62542 : next row
+62552 : next row
+62556 : restore, then move right
+6255A : next column on all 5 planes

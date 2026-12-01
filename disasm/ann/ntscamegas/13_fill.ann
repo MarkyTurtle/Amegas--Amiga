@@ -1,0 +1,613 @@
+# Remaining line comments.
+5D938 : clear d0-d7/a1-a6
+5DAB0 : open it
+5DAB4 : destination: prv_alis buffer
+5DABA : read it into its buffer
+5DABE : bytes read (unused)
+5DAC0 : the file
+5DAC6 : close it
+5DAD0 : open it
+5DAD4 : destination: prv_md buffer
+5DADA : read it into its buffer
+5DADE : bytes read (unused)
+5DAE0 : the file
+5DAE6 : close it
+5DAF0 : open it
+5DAF4 : destination: xymox buffer
+5DAFA : read it into its buffer
+5DAFE : bytes read (unused)
+5DB00 : the file
+5DB06 : close it
+5DB10 : open it
+5DB14 : destination: prv_bgv2 buffer
+5DB1A : read it into its buffer
+5DB1E : the file
+5DB24 : close it
+5DB2E : open it
+5DB32 : destination: prvlevel buffer
+5DB38 : read it into its buffer
+5DB3C : bytes read (unused)
+5DB3E : the file
+5DB44 : close it
+5DB4E : open it
+5DB52 : destination: prv_char buffer
+5DB58 : read it into its buffer
+5DB5C : bytes read (unused)
+5DB5E : the file
+5DB64 : close it
+5DB74 : addi.w: no carry into the high word (fine unless a 64 KB boundary is crossed)
+5DC18 : clear d0-d7/a1-a6
+5DCAC : (2-byte dummy area)
+5DCB6 : (2-byte dummy area)
+5DCFE : until all 15 are done
+5DD92 : loop
+5DD9E : clear d0-d7/a1-a6
+5DDAE : d0 = tick
+5DDBA : not 6: effects only
+5DDE2 : tick 1
+5DDF0 : tick 2
+5DDFE : tick 3
+5DE0C : tick 4
+5DE1A : tick 5
+5DE1E : done
+5DE24 : d0 = parameter
+5DE2A : look up
+5DE30 : d0 = parameter
+5DE38 : look up
+5DE40 : set it
+5DE4E : a0 -> period table
+5DE60 : keep searching
+5DE6A : done
+5DE74 : a3 -> module
+5DE7C : a2 -> module
+5DEC0 : voice 2 state
+5DEC6 : read note for voice 2
+5DED0 : voice 3 state
+5DED6 : read note for voice 3
+5DEE0 : voice 4 state
+5DEE6 : read note for voice 4
+5DEF4 : d2 = sample number
+5DF04 : no sample: maybe just a new period
+5DF08 : d3 = repeat offset
+5DF34 : no repeat offset
+5DF58 : set the registers
+5DF62 : loop start = sample start
+5DF9C : restart it after the row
+5DFC4 : voice 4 one-shot?
+5DFCA : no: leave it
+5DFE4 : voice 3 one-shot?
+5DFEA : no
+5E004 : voice 2 one-shot?
+5E00A : no
+5E024 : voice 1 one-shot?
+5E02A : no
+5E052 : not the end of the pattern
+5E062 : d0 = song length ...
+5E072 : not the end of the song
+5E0DE : still pressed
+5E110 : still pressed
+5E14A : in range
+5E14E : wrap
+5E154 : check again
+5E188 : a1 = prvlevel buffer
+5E19E : a1 = Bricks2 buffer
+5E1B4 : a1 = Bricks1 buffer
+5E1CA : a1 = prv_char buffer
+5E1E0 : a1 = xymox buffer
+5E1F6 : a1 = prv_bgv2 buffer
+5E20C : a1 = prv_md buffer
+5E222 : a1 = pr_sounds buffer
+5E238 : a1 = prv_alis buffer
+5E380 : play
+5E3A8 : next life
+5E3D8 : check again
+5E3E0 : a2 -> entry
+5E44A : in range
+5E45C : check again
+5E466 : *4
+5E478 : ... - 1
+5E48C : a0 -> entry
+5E4AA : player 1
+5E4F2 : go on
+5E51A : draw player 2's score
+5E5A2 : not yet
+5E5B8 : go on
+5E62E : (current frame)
+5E642 : animation pointers back to frame 0
+5E65A : line $C6
+5E7AA : SPR0PTH
+5E7B8 : d2 = shadow frame
+5E7BE : high word
+5E7D4 : next frame
+5E7F0 : next frame
+5E842 : next frame
+5E902 : current frame
+5E90C : target frame
+5E930 : (current frame)
+5E948 : animation pointers back to frame 0
+5E9B0 : no
+5EA12 : (current player)
+5EA20 : (shadow copy too)
+5EA38 : show it
+5EA4E : blank
+5EA5E : second character
+5EA62 : third character
+5EA68 : (shadow copy too)
+5EA80 : draw one digit
+5EA8A : draw one digit
+5EA94 : draw one digit
+5EA9E : draw one digit
+5EAA8 : draw one digit
+5EAB2 : draw one digit
+5EABC : draw one digit
+5EAC6 : draw one digit
+5EAD4 : a2 -> glyph
+5EADA : same row, second plane
+5EAE0 : same row, second plane
+5EAE8 : same row, second plane
+5EAF0 : same row, second plane
+5EAF8 : same row, second plane
+5EB00 : same row, second plane
+5EB08 : same row, second plane
+5EB40 : scroll
+5EB46 : scroll
+5EB4C : scroll
+5EB52 : scroll
+5EB58 : scroll
+5EB5E : scroll
+5EB76 : a0 -> next ramp colour
+5EB82 : not at the end
+5EB96 : new tint mask
+5EB9C : advance
+5EBA8 : not at the end
+5EBC2 : (upper bits clear)
+5EBD2 : one digit
+5EBDC : one digit
+5EBE6 : one digit
+5EBF0 : one digit
+5EBFA : one digit
+5EC04 : one digit
+5EC12 : fits again
+5EC3E : (negate)
+5EC68 : d2 = character
+5EC8A : next glyph byte
+5EC90 : 7 rows
+5ECA8 : next plane
+5ECBC : none: nothing to draw
+5ECE6 : (upper bits clear)
+5ECEE : dbra count
+5ED0E : lives left: normal
+5ED12 : no lives: one column less
+5ED80 : ball X
+5EDDC : d0 = steps done
+5EE18 : (call it)
+5EE4A : bat object X
+5EE6E : not 127
+5EE76 : 255 - 127 ...
+5EE78 : ... = 128
+5EE7A : apply
+5EE82 : not -128
+5EEF8 : (compare)
+5EF10 : draw
+5EF1E : draw
+5EF36 : queued target
+5EF5E : draw
+5EF64 : clear work registers
+5EF66 : clear work registers
+5EF78 : moving up
+5EF7E : X next
+5EF8C : moving left
+5EF94 : probes next
+5EFA6 : (+$14)
+5EFB8 : (upper bits clear)
+5EFBA : (upper bits clear)
+5EFCE : X < 1: left wall
+5EFD6 : X >= $13A: right wall
+5EFDE : a0 -> cell
+5EFE4 : yes: ignore
+5EFEC : yes: nothing to hit
+5EFFE : (dead)
+5F01A : on to Y
+5F022 : a0 -> cell
+5F028 : yes: ignore
+5F030 : yes: nothing to hit
+5F03A : (dead)
+5F056 : on to Y
+5F06C : Y < $0A: bounce down
+5F074 : not at the bat yet: probe bricks
+5F07E : save Y
+5F084 : restore Y
+5F0B2 : done
+5F0BA : a0 -> cell
+5F0C0 : yes: ignore
+5F0C6 : yes: ignore
+5F0CE : yes: nothing to hit
+5F0EE : done
+5F0F6 : a0 -> cell
+5F0FC : yes: ignore
+5F102 : yes: ignore
+5F10A : yes: nothing to hit
+5F132 : no: keep X
+5F13E : no: keep Y
+5F178 : save a0
+5F182 : restore a0
+5F1C4 : (upper bits clear)
+5F1E2 : (0 - d0)
+5F1E4 : d0 = distance
+5F1E8 : (* 32: total * 8192)
+5F1F0 : fast enough
+5F23C : (upper bits clear)
+5F2A0 : restore the brick pointer
+5F2B0 : (upper bits clear)
+5F2E0 : done
+5F2E6 : low nibble
+5F306 : (shift into the high nibble)
+5F320 : low nibble
+5F33C : a1 -> colour entry
+5F33E : colour for drawing
+5F346 : (shift into the high nibble)
+5F394 : BrickY
+5F39A : BrickX
+5F3AE : low nibble
+5F3D0 : a1 -> colour entry
+5F3D2 : colour for drawing
+5F3DA : (shift into the high nibble)
+5F3F4 : and damage the brick normally
+5F3F8 : (upper bits clear)
+5F3FC : low nibble
+5F41C : BrickX
+5F422 : BrickY
+5F47A : (0-15)
+5F490 : done
+5F498 : done
+5F4F2 : (compare)
+5F6EA : (upper bits clear)
+5F6EC : (upper bits clear)
+5F6F8 : brick there?
+5F6FE : save Y/X
+5F70C : restore Y/X
+5F718 : brick there?
+5F728 : a1 -> shot 1
+5F738 : (shot 1 sprite)
+5F73A : shot 2 sprite
+5F740 : (shot 2 sprite)
+5F774 : (upper bits clear)
+5F776 : (upper bits clear)
+5F782 : brick there?
+5F788 : save Y/X
+5F79C : (shot 2 sprite)
+5F79E : restore Y/X
+5F7AA : brick there?
+5F7C0 : (shot 2 sprite)
+5F7CA : in use?
+5F7EC : in use?
+5F8BC : (copy)
+5F8EE : (copy)
+5F98A : (copy)
+5FA36 : done
+5FAD0 : set the registers
+5FAEC : loop
+5FAFE : set the registers
+5FB16 : loop
+5FB34 : loop
+5FB4C : loop
+5FD32 : loop
+5FDBE : loop
+5FDC8 : loop
+5FDF4 : (upper bits clear)
+5FE18 : normal colour
+5FE30 : draw it
+5FE3A : (upper bits clear)
+5FE40 : (0-15)
+5FE4C : (upper bits clear)
+5FE52 : (0-15)
+5FE9C : next pass
+5FEC8 : loop
+5FECC : next plane
+5FEDA : loop
+5FEE6 : next plane
+5FEFE : loop
+5FF18 : a4 = plane
+5FF32 : * plane number
+5FF42 : loop
+5FF58 : next plane
+5FF62 : (upper bits clear)
+5FF64 : (upper bits clear)
+5FF70 : d3 = Y - 10
+5FF76 : d3 = quotient
+5FF78 : * 36
+5FF7C : d2 = remainder
+5FF94 : (upper bits clear)
+5FFCC : loop
+5FFEE : column 0: no up-left brick
+60044 : loop
+6004A : (upper bits clear)
+6004C : (upper bits clear)
+60050 : - start of the map
+60056 : d0 = offset
+6005C : d2 = row
+60076 : (upper bits clear)
+60084 : strength
+60098 : plane number
+600A2 : (upper bits clear)
+600A4 : (upper bits clear)
+600DE : loop
+600E2 : next plane
+600EE : loop
+60122 : loop
+60150 : (frame 0)
+6025E : (+4)
+60282 : (+4)
+602FE : NULL: stop
+603CA : no
+603DE : no
+60402 : 4 frames?
+6040A : no
+6040E : back to 0
+60434 : a1 -> active list
+60456 : (gone below 0)
+60486 : a3 -> path
+6049E : * 8
+604A0 : 0-255
+604AC : X = start X
+604DC : (move down)
+604E2 : (move down)
+604E8 : (move down)
+604EE : (move down)
+604FA : a3 walks the free list
+60514 : (gap filled by the next entry)
+60516 : next
+60520 : a3 -> free list
+60526 : copy
+60528 : until the 0 terminator
+6054C : next
+60554 : hide (sprite 4)
+6055A : hide (sprite 5)
+60560 : hide (sprite 7)
+60564 : (upper bits clear)
+60566 : (upper bits clear)
+6057C : in range
+60580 : clamp
+60588 : in range
+6058C : clamp
+60594 : in range
+60598 : clamp
+605A0 : (any?)
+605BC : (path origin moves)
+60614 : ball X
+60616 : ball Y
+6061E : hit?
+6062E : 3 balls: check ball 2
+60632 : 2 balls?
+6063C : no
+60646 : ball X
+60648 : ball Y
+60650 : hit?
+6066E : shot X
+60674 : shot Y
+6067E : hit?
+6068E : shot X
+60694 : shot Y
+6069E : hit?
+606C4 : ball X
+606C6 : ball Y
+606CE : hit?
+606E0 : alien Y
+606E4 : alien X
+606F6 : alien Y
+606FA : alien X
+6071A : no
+60724 : no
+6072E : no
+60738 : no
+60744 : (+$80)
+60750 : end of the set
+60756 : (compare)
+60762 : store
+60776 : (skip control words)
+60778 : (skip control words)
+60782 : planes 1|2|3|4 ...
+60784 : copy
+60786 : ... both words ...
+60788 : ... combined
+607BE : a5 -> entry
+607E6 : hide (sprite 4)
+607E8 : sprite 5
+607EC : hide
+607EE : sprite 7
+607F2 : hide
+60812 : a3 walks the free list
+60816 : until the end
+60822 : a4 -> scratch list
+60840 : (dropped)
+60842 : next
+6084C : a3 -> first slot
+6084E : object pointer into the slot
+60858 : until the end
+60860 : hide sprite 4 of the next slot
+60862 : sprite 5
+60866 : hide
+60876 : into the free list
+60886 : into the free list
+60896 : into the free list
+608A0 : (end of the list)
+608A8 : into the free list
+608B2 : (end of the list)
+608BA : into the free list
+608C4 : (end of the list)
+608CC : into the free list
+608E4 : hide sprite 4
+608E6 : sprite 5
+608E8 : hide
+608EA : sprite 7
+608EC : hide
+608EE : loop
+60AD0 : (a6 -> bat object)
+60AF2 : BLTCON0
+60AF8 : (rows << 6)
+60B06 : + bat position
+60B3C : (a6 -> bat object)
+60B60 : (rows << 6)
+60B6E : + bat position
+60BB2 : (a6 -> bat object)
+60BD4 : (rows << 6)
+60BE2 : + saved position
+621FC : save registers
+62204 : restore registers
+62210 : next entry
+62254 : (score text, second half)
+62264 : (second half)
+622C0 : 0-255
+622D0 : save registers
+622DC : restore registers
+622F4 : still pressed
+6232A : clear
+6232C : loop
+62336 : the guide uses player 1's map
+6234C : end
+62358 : next stone
+62366 : (upper bits clear)
+62368 : (upper bits clear)
+62372 : end
+6237A : next line
+624E2 : plane 2 at the text
+624E4 : plane 3
+624E6 : plane 4
+624E8 : plane 5
+624F6 : (upper bits clear)
+624FC : end
+62504 : space
+62528 : next character
+62548 : next row: plane 1
+6254A : plane 2
+6254C : plane 3
+6254E : plane 4
+62550 : plane 5
+6255C : plane 2
+6255E : plane 3
+62560 : plane 4
+62562 : plane 5
+625AE : button?
+625B0 : yes: start a game
+625BC : button?
+625BE : yes: start a game
+625DE : d0 = demo level
+625EA : less than 10: go round again
+625F4 : go round again
+62632 : (count gone negative?)
+6269E : time left
+626BE : in range
+626DC : and no lives
+6273C : (dead)
+6273E : (dead)
+627A8 : demo: no sound
+627AC : save registers
+627C2 : sample at +$1B58
+627EE : restore registers
+627FE : demo: no sound
+62802 : save registers
+62818 : sample at +$1C98
+62844 : restore registers
+62854 : demo: no sound
+62858 : save registers
+6286E : sample at +$7850
+6289A : restore registers
+628AA : demo: no sound
+628AE : save registers
+628C4 : sample at +$32C8
+628F0 : restore registers
+62900 : demo: no sound
+62904 : save registers
+6291A : sample at +$4B64
+6294E : restore registers
+6295E : demo: no sound
+62962 : save registers
+62978 : sample at +$5B04
+629AC : restore registers
+629BC : demo: no sound
+629C0 : save registers
+629D6 : sample at +$6C98
+62A0E : restore registers
+62A1E : demo: no sound
+62A22 : save registers
+62A38 : sample at +$8BD8
+62A64 : restore registers
+62A74 : demo: no sound
+62A78 : save registers
+62A8E : sample at +$9C40
+62ABA : restore registers
+62ACA : demo: no sound
+62ACE : save registers
+62AE4 : sample at +$8BD8
+62B10 : restore registers
+62B96 : count down
+62BD2 : count down
+62BF0 : skip
+62C08 : next long
+62C18 : checksum = 0
+62C1A : next byte
+62C1C : XOR
+62C1E : loop
+62C3A : copy
+62C3C : loop
+62C4C : (even bits)
+62C6A : gap
+62C6C : loop
+62C82 : checksum = 0
+62C84 : next byte
+62C86 : XOR
+62C88 : loop
+62C9C : (odd bits into data positions)
+62CB8 : gap
+62CBA : loop
+62CC6 : not ready
+62D1C : not done
+62D30 : (inverted)
+62D66 : select it
+62D72 : no side/direction bits active
+62D7A : select it
+62E02 : (direction as stored)
+62E06 : pulse
+62E0E : 0: lower head
+62E12 : 1: upper head
+62E46 : (STEP low too)
+62E4A : pulse
+62E54 : (STEP low too)
+62E68 : /STEP high
+62E7A : (padding instruction)
+62E7C : loop
+62E8A : PRB value
+62E8E : apply
+62E9A : PRB value
+63010 : loop
+63014 : (upper bits clear)
+63016 : (upper bits clear)
+6302E : a0 walks the plane pointers
+63046 : (upper bits clear)
+63050 : more to do
+63054 : (upper bits clear)
+6305C : one byte fewer
+63062 : next control byte
+6306A : -128: ignore
+63074 : one byte fewer
+6307A : next control byte
+63096 : (upper bits clear)
+63098 : (upper bits clear)
+630A8 : loop
+63160 : a1 = buffer
+63166 : size
+631D0 : loop
+631DE : not ready
+6324E : yes
+63250 : $44?
+63254 : yes
+63256 : $22?
+6325A : yes
+6325C : $11?
+63260 : yes
+63274 : loop
+6327A : keep the change count
+632AE : loop
+632D0 : odd-byte count
+63304 : save all registers
+63322 : restore registers

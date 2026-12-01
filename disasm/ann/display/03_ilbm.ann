@@ -1,0 +1,297 @@
+# Display - the ILBM reader client (getpic.c, hunks 5-7) and the ILBM
+# chunk readers (ilbmr.c, hunks 14-16; unpacker.c, hunks 17-19).
+#
+# IFFP result codes used throughout the reader:
+#   >0 a chunk ID (keep going)   0 IFF_OKAY   -1 END_MARK   -2 IFF_DONE
+#   -3 DOS_ERROR   -4 NOT_IFF   -5 NO_FILE   -6 CLIENT_ERROR
+#   -7 BAD_FORM    -8 SHORT_CHUNK   -9 BAD_IFF
+#
+# ILBMFrame (174 bytes):
+#   +$00 ClientFrame: getList, getProp, getForm, getCat procedures
+#   +$10 foundBMHD.b   +$11 nColorRegs.b
+#   +$12 BitMapHeader: w, h, x, y (words), nPlanes, masking,
+#        compression, pad1 (bytes), transparentColor.w, xAspect,
+#        yAspect (bytes), pageWidth, pageHeight (words)
+#   +$26 colorMap[32] (12-bit $0RGB words)
+#   +$66 foundCAMG.b   +$68 camgMode.l (ViewModes)
+#   +$6C nCycleRanges.b
+#   +$6E cycle ranges[8], 8 bytes each (CRNG layout:
+#        pad.w, rate.w, flags.w, low.b, high.b)
+
+5:0000 {
+GetCAMG(context, frame) - CAMG chunk: the Amiga ViewModes the picture
+was drawn in (HIRES, LACE, HAM ...).
+}
+5:0000 = GetCAMG
+5:000C : foundCAMG = TRUE
+5:0012 : &frame->camgMode
+5:0022 : IFFReadBytes(context, &camgMode, 4)
+
+5:0030 {
+GetCRNG(context, frame) - CRNG chunk (DeluxePaint colour range):
+stored as the next of up to 8 cycle ranges. Returns the IFFReadBytes
+result, or 0 when all 8 slots are used (the chunk is then skipped).
+}
+5:0030 = GetCRNG
+5:003C : nCycleRanges ...
+5:0040 : ... < 8?
+5:004E : &ranges[nCycleRanges]
+5:0060 : IFFReadBytes(context, range, 8)
+5:0074 : nCycleRanges++
+
+5:0084 {
+GetCCRT(context, frame) - CCRT chunk (Commodore Graphicraft colour
+cycling): converted into the CRNG form. CCRT is 14 bytes: direction.w
+(0 off, 1 / -1), start.b, end.b, seconds.l, microseconds.l, pad.w.
+The direction is negated (CCRT and CRNG count the other way round), so
+flags = (-direction) & 3 gives "active" plus "reverse" for -1.
+rate = 16384 / (seconds * 60 + (microseconds + 8334) / 16667),
+i.e. the delay converted to frames, rounded.
+}
+5:0084 = GetCCRT
+5:0090 : nCycleRanges ...
+5:0094 : ... < 8?
+5:00AA : IFFReadBytes(context, &ccrt, 14)
+5:00C4 : &ranges[nCycleRanges]
+5:00CE : direction != 0?
+5:00D8 : direction = -direction
+5:00E2 : & 3 ...
+5:00EA : ... = flags
+5:00EE : low = start
+5:00F4 : high = end
+5:00FA : seconds ...
+5:00FE : ... x 60 (frames) ...
+5:0100 : ... (LongMul)
+5:0106 : microseconds ...
+5:010A : ... + 8334 (rounding) ...
+5:0116 : ... / 16667 (microseconds per frame) ...
+5:011C : ... (LongDiv)
+5:0126 : total delay in frames
+5:0128 : 16384 / delay ...
+5:012E : ... (LongDiv; 0 when the delay is 0)
+5:0134 : = rate
+5:0142 : nCycleRanges++
+
+5:014E {
+GetFoILBM(parent) - the getForm procedure: reads one FORM ILBM.
+Works on a local copy of the ILBMFrame (so properties of nested forms
+do not leak out) and dispatches on the chunk IDs. At the BODY it calls
+OpenPicScreen for a bitmap and decodes the picture with GetBODY into
+it, using the 512-byte BodyBuffer; on success the frame is copied back
+to the caller's ILBMFrame and IFF_DONE ends the whole read.
+Other FORM types are skipped (IFF_OKAY). Unknown chunks are skipped
+by the next GetChunkHdr call.
+}
+5:014E = GetFoILBM
+5:0152 : parent->subtype ...
+5:0156 : ... 'ILBM'?
+5:0160 : no: not ours, skip it
+5:016A : parent->clientFrame
+5:016E : copy the 174-byte frame ...
+5:0176 : ... to the local one
+5:0184 : OpenRGroup(parent, &formContext)
+5:0190 : error?
+5:0198 = GetFoILBM_Chunk
+5:019C : next chunk header (PROP not allowed here)
+5:01A8 : switch on the chunk ID:
+5:01F6 : BMHD: foundBMHD = TRUE
+5:020A : IFFReadBytes(&ctx, &frame.bmhd, 20)
+5:0224 : CAMG
+5:023A : CRNG
+5:0250 : CCRT
+5:025E : CMAP: room for 32 colours
+5:0270 : GetCMAP(&ctx, frame.colorMap, &frame.nColorRegs)
+5:0280 : BODY: was there a BMHD?
+5:0286 : no: BAD_FORM
+5:0292 : OpenPicScreen(&frame) gives the bitmap
+5:029E : got one?
+5:02A2 : 512 bytes ...
+5:02A8 : ... of BodyBuffer
+5:02AE : &frame.bmhd
+5:02B2 : no mask plane
+5:02BA : GetBODY(&ctx, bitmap, NULL, &bmhd, BodyBuffer, 512)
+5:02C8 : OK?
+5:02CC : yes: IFF_DONE - stop reading
+5:02D6 : *IlbmFramePtr ...
+5:02DC : ... = the local frame (174 bytes)
+5:02E8 : no screen: CLIENT_ERROR
+5:02F0 : END_MARK before the BODY: BAD_FORM
+5:02F6 = GetFoILBM_Next
+5:02F6 : continue while iffp >= IFF_OKAY
+5:0302 : finished with IFF_DONE?
+5:030A : no: return the error (the group is left open)
+5:0312 : CloseRGroup(&ctx)
+
+5:0322 {
+ReadPicture(file, frame) - read an ILBM file into frame: fill in the
+client procedures (FORM -> GetFoILBM, CAT -> ReadICat, LIST and PROP
+skipped), clear the "found" flags and run ReadIFF.
+Returns the IFFP code; IFF_DONE (-2) means the picture was read.
+}
+5:0322 = ReadPicture
+5:032A : SkipGroup ...
+5:0334 : ... for LIST ...
+5:0336 : ... and PROP
+5:033E : getForm = GetFoILBM
+5:0342 : getCat = ReadICat
+5:034C : foundBMHD = 0
+5:0350 : nColorRegs = 0
+5:0354 : foundCAMG = 0
+5:0358 : nCycleRanges = 0
+5:0362 : IlbmFramePtr = frame
+5:0368 : ReadIFF(file, frame)
+
+6:0000 = IlbmFramePtr
+6:0000 : the caller's ILBMFrame, updated when the BODY has been read
+7:0000 = BodyBuffer
+7:0000 : read buffer for GetBODY
+
+14:0000 {
+GetCMAP(context, colorMap, pNColorRegs) - read a CMAP chunk:
+n = min(ckSize / 3, *pNColorRegs) RGB triples, each converted to a
+12-bit $0RGB word (the low nibbles are dropped). *pNColorRegs = n.
+}
+14:0000 = GetCMAP
+14:000C : ckSize ...
+14:0010 : ... / 3 ...
+14:0012 : ... (LongDiv) = colours in the chunk
+14:0020 : *pNColorRegs (the room available)
+14:0022 : fewer than in the chunk?
+14:0028 : yes: only read that many
+14:0030 : *pNColorRegs = n
+14:0032 = GetCMAP_Loop
+14:0034 : all done?
+14:0044 : IFFReadBytes(context, rgb, 3)
+14:0050 : error?
+14:005E : R >> 4 ...
+14:0066 : ... into bits 11-8
+14:006A : G >> 4 ...
+14:0070 : ... into bits 7-4
+14:0076 : B >> 4 into bits 3-0
+14:0082 : *colorMap++ = $0RGB
+
+14:0096 {
+GetBODY(context, bitmap, mask, bmhd, buffer, bufsize) - decode a BODY
+chunk into the planes of bitmap (and optionally a mask plane).
+The chunk is read through buffer in pieces: whenever less than one
+worst-case packed row is left, the remainder is moved to the start of
+the buffer and topped up from the file. Each row of each plane is then
+copied (compression 0) or ByteRun1-decoded (compression 1) to its
+plane; planes the bitmap does not have are decoded into the first row
+of the buffer and dropped.
+Errors: CLIENT_ERROR when the compression is unknown, the bitmap row
+width differs from the picture, the buffer is smaller than two packed
+rows or there are more than 17 planes; BAD_FORM on bad data.
+}
+14:0096 = GetBODY
+14:00A2 : nPlanes = bmhd->nPlanes
+14:00A8 : picture width ...
+14:00AA : ... rounded up ...
+14:00AE : ... to words ...
+14:00B0 : ... = srcRowBytes
+14:00BC : worst case for a packed row:
+14:00C8 : srcRowBytes + (srcRowBytes + 127) / 128
+14:00CC : picture height ...
+14:00D0 : compression
+14:00D4 : nRows = bmhd->h
+14:00D8 : maxPackedRow = d1
+14:00E0 : compression > 1 (cmpByteRun1)?
+14:00E6 : unknown: CLIENT_ERROR
+14:00F4 : bitmap->BytesPerRow ...
+14:00FA : ... == srcRowBytes?
+14:0102 : 2 * maxPackedRow
+14:0108 : bufsize at least that?
+14:010C : and nPlanes <= 17?
+14:0114 : else CLIENT_ERROR
+14:0124 : bitmap->Rows
+14:012C : fewer rows than the picture?
+14:0136 : yes: only decode those
+14:013A : i = 0
+14:013C = GetBODY_Planes
+14:0146 : i < bitmap->Depth?
+14:0154 : planes[i] = bitmap->Planes[i]
+14:015C = GetBODY_NoPlanes
+14:015C : the rest of the 17 ...
+14:016A : ... are NULL (decode and drop)
+14:0176 : masking == mskHasMask?
+14:017E : mask plane wanted?
+14:018C : planes[nPlanes] = mask
+14:019C : planes[nPlanes] = NULL
+14:01A0 : nPlanes++ (the mask is stored as an extra plane)
+14:01A4 : buffer:
+14:01AE : nullDest = start of the buffer (scratch row)
+14:01B2 : buffer += srcRowBytes
+14:01B8 : bufsize -= srcRowBytes
+14:01C0 : buf = end of the buffer (nothing read yet)
+14:01CC = GetBODY_Row
+14:01CC : for every row
+14:01D2 : iPlane = 0
+14:01D4 = GetBODY_Plane
+14:01DA : for every plane
+14:01EC : pDest = &planes[iPlane]
+14:01F0 : NULL plane?
+14:01F4 : decode into the scratch row instead
+14:0202 : bytes used = buf - buffer
+14:0210 : bytes left = bufsize - used
+14:0218 : less than a worst-case row left?
+14:0228 : movmem(buf, buffer, left): keep the unused bytes
+14:023A : bytes still in the chunk
+14:023E : more than that wanted?
+14:0242 : read only the rest of the chunk
+14:024C : new byte count
+14:025A : after the kept bytes
+14:0264 : IFFReadBytes(context, buffer + left, used)
+14:0270 : error?
+14:027E : buf = buffer
+14:028A : (bytes left = all of it)
+14:028E : compressed?
+14:0298 : uncompressed: a whole row must be there
+14:029E : else BAD_FORM
+14:02BA : movmem(buf, *pDest, srcRowBytes)
+14:02CA : buf += srcRowBytes
+14:02D2 : *pDest += srcRowBytes
+14:02EE : UnPackRow(&buf, pDest, left, srcRowBytes)
+14:02F8 : error?
+14:02FC : BAD_FORM
+14:0306 : next plane
+14:030C : next row
+14:0312 : IFF_OKAY
+
+17:0000 {
+UnPackRow(pSource, pDest, srcBytes, dstBytes) - ByteRun1 decoder for
+one row: control byte n in 0..127 copies the next n+1 bytes, -1..-127
+repeats the next byte -n+1 times, -128 is a no-op. Advances *pSource
+and *pDest. Returns 0 when exactly dstBytes were produced, 1 (error)
+when either buffer would overflow.
+}
+17:0000 = UnPackRow
+17:000C : source
+17:0012 : destination
+17:0014 : srcBytes
+17:0018 : dstBytes
+17:001C : assume an error
+17:0022 : the no-op code -128
+17:0028 = UnPackRow_Loop
+17:0028 : row complete?
+17:002C : a control byte left in the source?
+17:0030 : n
+17:0038 : negative: a run
+17:003A : literal: n + 1 bytes
+17:003C : enough source?
+17:0040 : and room in the row?
+17:0044 = UnPackRow_Copy
+17:0044 : copy them
+17:0052 = UnPackRow_Run
+17:0056 : -128: no-op
+17:005C : count = -n + 1
+17:0062 : one more source byte?
+17:0066 : room in the row?
+17:006A : the byte to repeat
+17:006E = UnPackRow_Fill
+17:006E : fill
+17:007A : success: no error
+17:007E = UnPackRow_Exit
+17:0082 : *pSource = source
+17:0088 : *pDest = destination
+17:008A : 0 = OK, 1 = error
+5:01BE = GetFoILBM_Cases

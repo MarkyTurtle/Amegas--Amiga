@@ -1,0 +1,162 @@
+# Title picture (embedded IFF ILBM) and the copy protection.
+
+62FEE {
+UnpackPicture - decompress the BODY of the embedded ILBM (ByteRun1)
+into the 5 bitplanes, starting at screen row 10: 253 rows of 40 bytes
+per plane, interleaved plane by plane as in the file.
+NOTE: the BODY offset (+$148) is hard-coded for this picture.
+}
+62FEE : a5 -> IFF FORM
+62FF4 : BODY data
+62FFA : a0 -> plane pointers
+63000 : a1 -> working pointers
+63006 : 5 planes
+63008 : plane ...
+6300A : ... + row 10
+63018 : a2 -> working pointers
+6301E : 40 bytes per row
+63026 : 253 rows
+6302A : 5 planes per row
+63030 : a1 = plane row
+63032 : unpack one row
+63036 : next row of this plane
+6303C : next plane
+63040 : next row
+
+63046 {
+UnpackRow - ByteRun1 decoder for one row (UnpackRowBytes bytes).
+Control byte n: 0..127 = copy n+1 bytes, -1..-127 = repeat the next
+byte -n+1 times, -128 = no-op. In: a5 = source, a1 = destination.
+}
+63048 : bytes still to produce
+6304E : row complete?
+63056 : control byte
+63058 : negative: run
+6305A : copy a literal byte ...
+6305E : ... n+1 times (stops at the row end)
+63066 : -128: no-op
+6306E : run length
+63070 : byte to repeat
+63072 : write it ...
+63076 : ... -n+1 times (stops at the row end)
+
+6307E {
+LoadPicturePalette - convert the 32 CMAP entries (8-bit R, G, B) to
+Amiga 12-bit colours in PicturePalette.
+NOTE: the CMAP offset (+$30) is hard-coded for this picture.
+}
+6307E : a5 -> output
+63084 : a0 -> IFF FORM
+6308A : CMAP data
+63090 : 32 colours
+6309A : red ...
+6309C : ... into bits 11-8
+6309E : green into bits 7-0 (bits 7-4 used)
+630A0 : blue ...
+630A2 : ... top 4 bits
+630A4 : $0RGB
+630A6 : store
+630AE : bytes per row for UnpackRow
+630B0 : 32 picture colours
+630F0 : current row pointer of each plane
+
+63108 {
+=====================================================================
+ProtectionCheck - Digitek copy protection.
+Track 0, side 1 of the original disk has no sector data: it holds an
+unsynced, uniform MFM pattern (the bytes read back are $88, $44, $22
+or $11, i.e. encoded $AA bytes at any bit offset). ReadRawTrack seeks
+to track 0, selects the upper head, reads $2000 words with WORDSYNC
+off, then counts bytes that are not one of those four values (d0)
+and the number of places where the byte value changes (d6).
+ProtCheckLoop accepts d0=0,d6=1 or d0=1,d6=2 and otherwise retries
+forever, so a copied disk (formatted or blank track) hangs here.
+=====================================================================
+}
+63108 : save all registers
+6310C : loop until the original disk is seen
+6310E : restore registers
+63114 : 16 KB chip-RAM track buffer
+63118 : steps taken to reach track 0
+
+6311C {
+ProtCheckLoop - allocate a buffer and read until the track passes.
+}
+6311C : a6 = ExecBase
+63122 : MEMF_PUBLIC|MEMF_CHIP
+63128 : $4000 bytes
+6312E : AllocMem
+63132 : remember it
+63138 : no memory: skip the check entirely
+6313A : read and analyse the track
+6313C : d0 = bytes that aren't $88/$44/$22/$11
+6313E : none: check d6
+63140 : exactly one?
+63146 : no: read again (forever)
+63148 : and exactly 2 changes?
+6314E : no: read again
+63150 : passed
+63152 : none: exactly 1 change?
+63158 : no: read again
+6315A : passed: free the buffer
+6316C : FreeMem
+
+63172 {
+ReadRawTrack - seek DF0 to track 0 (counting the steps), select the
+upper head, raw-DMA-read the track, analyse it, step back to the
+original track, Permit(). (The DF0 motor is left running.)
+Out: d0 = bytes not in {$88,$44,$22,$11}, d6 = byte changes.
+}
+63172 : a6 = ExecBase
+63178 : Forbid: keep trackdisk.device away
+6317C : deselect, /MTR, DIR, /STEP high (SIDE kept)
+63184 : /MTR low ...
+6318C : ... then select DF0: motor on
+63194 : upper head (side 1)
+6319C : direction outwards
+631A4 : step counter
+631A6 : at track 0 (/TK0 low)?
+631AE : yes
+631B0 : /STEP low ...
+631BE : ... /STEP high: one step out
+631C6 : count it
+631C8 : settle
+631D4 : again
+631D6 : wait for /RDY
+631E0 : remember how far we moved
+631E6 : DMA buffer
+631F0 : clear all ADKCON bits
+631F8 : SET|MFMPREC|FAST - no WORDSYNC
+63200 : disk DMA off
+63208 : read $2000 words (written twice, as required)
+63218 : DSKBLK yet?
+63220 : no
+63222 : acknowledge everything that's pending
+6322C : disk DMA off
+63234 : a0 -> buffer ...
+6323A : ... skipping the first 256 bytes
+63240 : analyse $31F9 bytes
+63246 : odd bytes
+63248 : changes
+6324A : one of the expected MFM bytes?
+63262 : no: count it
+63264 : this byte ...
+63266 : ... same as the previous one?
+6326A : yes
+6326C : no: count a change
+6326E : next byte
+63278 : keep the results
+6327C : direction inwards
+63284 : steps done
+63286 : back where we were?
+6328C : yes
+6328E : /STEP low ...
+6329C : ... /STEP high
+632A4 : count it
+632A6 : settle
+632B2 : again
+632B4 : /MTR high, but ...
+632BC : ... SEL0 is already low, so the drive doesn't latch it: the motor keeps running
+632C4 : a6 = ExecBase
+632CA : Permit
+632CE : results

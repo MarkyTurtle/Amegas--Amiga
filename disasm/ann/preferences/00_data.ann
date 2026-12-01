@@ -1,0 +1,275 @@
+# Preferences - global variables and data tables.
+cstyle
+lib 1:0004 exec.library
+lib 8:0000 intuition.library
+lib 8:0004 graphics.library
+# the stub at 42:010C (WritePixel) is preceded by 2 bytes of padding
+entry 42:010C
+data 42:010A
+
+# ---- hunk 8: variables --------------------------------------------
+8:0008 = Window
+8:000C = InUsePort
+8:0010 = Prefs
+8:0011 = Prefs_PrinterPort
+8:0012 = Prefs_BaudRate
+8:0014 = Prefs_KeyRptSpeed
+8:0018 = Prefs_KeyRptSpeedMicro
+8:001C = Prefs_KeyRptDelay
+8:0020 = Prefs_KeyRptDelayMicro
+8:0024 = Prefs_DoubleClick
+8:0028 = Prefs_DoubleClickMicro
+8:002C = Prefs_PointerMatrix
+8:0074 = Prefs_XOffset
+8:0075 = Prefs_YOffset
+8:0076 = Prefs_color17
+8:007C = Prefs_PointerTicks
+8:007E = Prefs_color0
+8:0080 = Prefs_color1
+8:0082 = Prefs_color2
+8:0084 = Prefs_color3
+8:0086 = Prefs_ViewXOffset
+8:0087 = Prefs_ViewYOffset
+8:0088 = Prefs_ViewInitX
+8:0089 = Prefs_ViewInitX_lo
+8:008A = Prefs_ViewInitY
+8:008B = Prefs_ViewInitY_lo
+8:008C = Prefs_EnableCLI
+8:008E = Prefs_PrinterType
+8:0090 = Prefs_PrinterFilename
+8:00AE = Prefs_PrintPitch
+8:00B0 = Prefs_PrintQuality
+8:00B2 = Prefs_PrintSpacing
+8:00B4 = Prefs_PrintLeftMargin
+8:00B6 = Prefs_PrintRightMargin
+8:00B8 = Prefs_PrintImage
+8:00BA = Prefs_PrintAspect
+8:00BC = Prefs_PrintShade
+8:00BE = Prefs_PrintThreshold
+8:00C0 = Prefs_PaperSize
+8:00C2 = Prefs_PaperLength
+8:00C4 = Prefs_PaperType
+8:00C6 = Prefs_SerRWBits
+8:00C7 = Prefs_SerStopBuf
+8:00C8 = Prefs_SerParShk
+8:00C9 = Prefs_LaceWB
+8:00CA = Prefs_WorkName
+8:00F8 = BackupPrefs
+8:0114 = Backup_PointerMatrix
+8:015C = Backup_XOffset
+8:015D = Backup_YOffset
+8:015E = Backup_color17
+8:0166 = Backup_color0
+8:0168 = Backup_color1
+8:016A = Backup_color2
+8:016C = Backup_color3
+8:01B1 = Backup_LaceWB
+8:01E0 = OriginalPrefs
+8:02C8 = SemaphoreList
+8:02D6 = DrawSemaphore
+8:0304 = ClockSemaphore
+8:0332 = ClockFlags
+8:0335 = ClockFlags_lo
+8:0336 = ClockSigBit
+8:0339 = ClockSigBit_lo
+8:033A = DragMode
+8:0010 : struct Preferences (232 bytes): the working copy, applied live
+8:00F8 : struct Preferences: start values / scratch copy for the sub pages
+8:01E0 : struct Preferences: start values, restored on Cancel
+8:02C8 : private List the two SignalSemaphores are added to
+8:0332 : bit 0 clock task must quit, bit 1 clock task running, bit 4 window closed (no drawing)
+8:0336 : signal the clock task waits on besides its timer
+8:033A : which slider MOUSEMOVE messages belong to (TrackSlider)
+
+# ---- hunk 3: page drawing tables ----------------------------------
+3:0000 = Topaz9
+3:0014 = PageRects
+3:0960 = PageTextPos
+3:0C60 = PageTexts
+3:11E0 = PageLines
+3:1730 = PageDraw
+3:0000 : TextAttr: topaz 9 (TOPAZ_SIXTY)
+3:0014 : filled rectangles: pen.w, x1, y1, x2, y2 (x + 20 when drawn)
+3:0960 : text positions: x.w, y.w, pen.w
+3:0C60 : text pointers, same order
+3:11E0 : lines: pen.w, x1, y1, x2, y2
+3:1730 : per page (12 bytes): first/last rectangle, first/last text, first/last line
+
+# ---- hunk 5: pointer editor ---------------------------------------
+5:0000 = EditScreen
+5:0008 = EditRed
+5:000A = EditGreen
+5:000C = EditBlue
+5:000E = SliderPosR
+5:0010 = SliderPosG
+5:0012 = SliderPosB
+5:0014 = EditMouseX
+5:0016 = EditMouseY
+5:0030 = PenBoxes
+5:0040 = EditNewScreen
+5:006E = EditColors
+5:007E = PenBoxIndex
+5:0040 : NewScreen of the pointer editor (320 wide, 3 planes)
+5:006E : its 8 colours: 0-3 of the Workbench, then the pointer colours 17-19
+
+# ---- hunk 6: gadget templates -------------------------------------
+6:0000 = GadLeft
+6:00E0 = GadTop
+6:01C0 = GadWidth
+6:02A0 = GadHeight
+6:0380 = GadFlags
+6:0460 = GadActivation
+6:0540 = GadType
+6:0620 = PropInfos
+6:073C = GadImages
+6:0840 = StringInfos
+6:0880 = PaperLengthValue
+6:0882 = PaperLengthValue_lo
+6:08A4 = LeftMarginValue
+6:08A6 = LeftMarginValue_lo
+6:08C8 = RightMarginValue
+6:08CA = RightMarginValue_lo
+6:0000 : 112 words each: LeftEdge, TopEdge, Width, Height, Flags, Activation, GadgetType
+6:0620 : PropInfo structures (22 bytes) for the sliders
+6:073C : Image structures (20 bytes); ImageData pointers patched to chip copies
+6:0840 : StringInfo structures (36 bytes); LongInt of the integer gadgets below
+
+# ---- hunk 11: gadgets, window, misc -------------------------------
+11:0000 = InUsePortName
+11:0018 = InUsePortName2
+11:0030 = CLINoInfo
+11:0046 = CLIInfo
+11:005A = CLIInfo2
+11:006E = CLINoInfo2
+11:0084 = GfxName
+11:0096 = IntName
+11:00A8 = WindowTitle
+11:00B6 = Gadgets
+11:13F6 = PrefsNewWindow
+11:13FA = NW_Width
+11:13FC = NW_Height
+11:1400 = NW_IDCMP
+11:1404 = NW_Flags
+11:1408 = NW_FirstGadget
+11:1414 = NW_Screen
+11:1420 = NW_MaxWidth
+11:1424 = NW_Type
+11:1426 = ClockStamp
+11:142A = ClockMinutes
+11:142E = ClockTicks
+11:1432 = IntuiMsg
+11:1436 = IntuiMsg2
+11:143A = EditPen
+11:143C = EditPenBox
+11:143E = ReplyPending
+11:1440 = ColorBox
+11:1442 = ClockField
+11:1444 = DateText
+11:1448 = DateMonth
+11:1452 = TimeHour
+11:145C = FirstGadgetIndex
+11:145E = Page
+11:1460 = SliderRed
+11:1462 = SliderBlue
+11:1464 = SliderGreen
+11:1468 = EggCode
+11:146C = EggCode2
+11:1470 = TopazFont
+11:147C = WBLeftEdge
+11:147E = WBTopEdge
+11:1480 = WBScreen
+11:1484 = CustomPrinterName
+11:14A4 = PaperLengthText
+11:14AA = LeftMarginText
+11:14B0 = RightMarginText
+11:00B6 : 112 Gadget structures of 44 bytes, built at start-up
+11:13F6 : NewWindow (used for the test window, the main window and the editor window)
+11:1426 : DateStamp read at start-up: days, minutes, ticks
+11:143E : 1 = the main loop must still reply the message (sub pages reply before they run)
+11:1440 : selected colour box of the main page: 15-18 = colour 0-3
+11:1442 : clock digit field being edited (0 = clock not touched)
+11:1468 : easter-egg click code (two bits per click)
+11:146C : EggCode frozen when a sub page is entered
+11:1484 : custom printer name (30 characters)
+
+# ---- other data hunks ---------------------------------------------
+15:0000 = PrintersDir
+15:000E = BlankName
+15:002C = CustomName
+15:004A = PrintersLock
+15:004E = PrinterCount
+15:0052 = PrinterNames
+15:0056 = PrinterNodes
+15:0052 : array of name pointers: [0] blank, [1] " Custom", [2..] the printers, last blank
+17:0000 = SysConfigName
+19:0000 = CurGadget
+19:0004 = CurSpecialInfo
+19:0008 = ImageRemember
+19:0750 = Credits
+19:0753 = CreditsText
+19:0750 : hidden credit lines, stored with every bit inverted (decoded at start-up)
+19:0970 = GadgetTexts
+23:0000 = PrinterIndex
+23:0004 = AlertGfx
+23:0074 = AlertIntuition
+23:00AC = AlertWindow
+23:00E4 = AlertFont
+25:0000 = BaudIndex
+25:0002 = BufSizeIndex
+25:0004 = BaudTexts
+25:0054 = BufSizeTexts
+29:0000 = TimerName
+29:000E = TimerName2
+29:001C = ClockTaskName
+29:0034 = ClockPort
+29:0038 = ClockIO
+29:003C = ClockRemember
+29:0040 = ClockTask
+29:0044 = MonthNames
+29:00A4 = MonthDays
+
+# ---- gadgets referenced directly (Gadgets + 44 * n; SpecialInfo at +$22)
+11:03FA = Gad19_Centring
+11:041C = Gad19_Special
+11:0426 = Gad20_Red
+11:0448 = Gad20_Special
+11:0452 = Gad21_Green
+11:0474 = Gad21_Special
+11:047E = Gad22_Blue
+11:04A0 = Gad22_Special
+11:06BA = Gad35_RptDelay
+11:06DC = Gad35_Special
+11:06E6 = Gad36_RptSpeed
+11:0708 = Gad36_Special
+11:0712 = Gad37_DblClick
+11:0734 = Gad37_Special
+11:0B5E = Gad62_PaperLength
+11:0B8A = Gad63_LeftMargin
+11:0BB6 = Gad64_RightMargin
+11:0E4A = Gad79_Threshold
+11:0E6C = Gad79_Special
+11:0EA2 = Gad81_EditRed
+11:0EC4 = Gad81_Special
+11:0ECE = Gad82_EditGreen
+11:0EF0 = Gad82_Special
+11:0EFA = Gad83_EditBlue
+11:0F1C = Gad83_Special
+11:13F8 = NW_TopEdge
+11:1445 = DateText_1
+11:1449 = DateMonth_1
+11:144B = DateDay
+11:144C = DateDay_1
+11:144E = DateYear
+11:144F = DateYear_1
+11:1453 = TimeHour_1
+11:1455 = TimeMinute
+11:1456 = TimeMinute_1
+11:1448 : month (2 digits), '-', day, '-', year
+11:1452 : "HH:MM"
+6:0712 = KnobImageData
+19:0034 = ThresholdSteps
+19:017C = ThresholdShown
+19:017E = ThresholdNew
+19:09AC = ThresholdBox
+19:0A24 = ImageSizes
+23:0002 = PrinterReplyPending

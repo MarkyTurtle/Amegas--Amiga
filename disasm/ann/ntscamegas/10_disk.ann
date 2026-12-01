@@ -1,0 +1,222 @@
+# Hiscore table on disk: a private MFM track written and read with
+# the disk hardware directly (track 79, lower head = side 0).
+
+62B16 {
+=====================================================================
+SeekHiscoreTrack - select DF0, seek to track 0, turn the motor on
+with the lower head selected, then step in 79 times to track 79.
+The hiscore track is cylinder 79 / head 0 (ADF blocks 1738-1748).
+Those blocks are marked free in the AmigaDOS bitmap of the original
+disk; the first save replaces the AmigaDOS sectors there with the
+game's own single-sector track.
+=====================================================================
+}
+62B16 : drive control: everything inactive
+62B1E : select DF0 (motor latched off)
+62B22 : (again)
+62B26 : step out to track 0
+62B2A : lower head; this reselects DF0 with the motor on
+62B2E : 79 steps
+62B34 : step in
+62B38 : settle
+62B3C : next step
+
+62B42 {
+LoadHiscores - read the table from track 79 (keeps the built-in
+table if the read or checksum fails 5 times).
+}
+62B42 : seek
+62B46 : read and decode
+62B4A : deselect, motors off
+
+62B50 {
+SaveHiscores - write the table to track 79.
+}
+62B50 : seek
+62B54 : encode and write
+62B58 : deselect, motors off
+62B5E : (empty stub)
+62B60 : (empty stub)
+62B62 : read attempts left (never reset)
+62B64 : failed: attempts left?
+62B6C : yes: try again
+
+62B72 {
+ReadHiscoreTrack - DMA-read the track with word sync on $4489,
+decode 67 MFM longs (odd/even bit format, one long at a time) into
+DecodeBuffer, check the XOR checksum of the first $108 bytes against
+byte $108, and copy the $109 bytes over HiscoreBlock.
+Disk-ready and DMA waits have time-outs; failures retry via
+ReadHiscoreTrack_Retry.
+}
+62B72 : a6 = custom chips
+62B78 : clear disk ADKCON bits
+62B7E : SET|WORDSYNC|FAST (MFM, 2 us cells)
+62B84 : clear pending interrupts
+62B8A : sync word $4489
+62B90 : time-out counter
+62B98 : timed out: read anyway
+62B9C : drive ready (/RDY low)?
+62BA4 : not yet
+62BA8 : disk DMA off
+62BAE : DMA buffer
+62BB6 : read $1B00 words (written twice, as required)
+62BC2 : clear pending interrupts
+62BC8 : time-out counter
+62BCE : interrupt requests
+62BD4 : timed out: retry
+62BD8 : DSKBLK (read finished)?
+62BDC : not yet
+62BE0 : disk DMA off
+62BE6 : a1 -> raw track
+62BEC : skip the sync words
+62BF4 : back to the first data word
+62BF6 : a2 -> decoded data
+62BFC : 67 longs
+62C02 : decode one long
+62C06 : store
+62C0C : checksum: XOR ...
+62C12 : ... of $108 bytes
+62C22 : matches byte $108?
+62C24 : no: retry
+62C28 : copy ...
+62C2E : ... into the hiscore block
+62C34 : $109 bytes
+
+62C42 {
+MFMDecodeLong - decode one long stored as an odd-bits long followed
+by an even-bits long. In: a1 -> MFM data (advanced by 8).
+Out: d0 = data.
+}
+62C42 : odd bits
+62C44 : even bits
+62C46 : drop the clock bits
+62C52 : odd bits into place
+62C54 : combine
+
+62C58 {
+WriteHiscoreTrack - build and write the hiscore track:
+$C1 longs of gap ($AAAAAAAA = MFM zeros), sync $44894489, 67 data
+longs (odd bits, even bits) holding HiscoreBlock with an XOR checksum
+at byte $108, then more gap. Waits (without time-out) for the drive
+to be ready, writes $18E2 words, and waits until the write is done
+or the left button is pressed. There is no write-protect check.
+}
+62C58 : a2 -> track buffer
+62C5E : MFM-encoded zeros
+62C64 : $C1 longs of gap
+62C70 : sync
+62C76 : checksum: XOR ...
+62C7C : ... of $108 bytes
+62C8C : stored at byte $108
+62C8E : a1 -> data to write
+62C94 : 67 longs
+62C9A : odd bits ...
+62C9E : ... encoded
+62CA2 : even bits ...
+62CA4 : ... encoded
+62CA8 : next long
+62CAC : MFM-encoded zeros
+62CB2 : rest of the track
+62CBE : drive ready? (waits forever without a disk)
+62CCA : a6 = custom chips
+62CD0 : clear disk ADKCON bits
+62CD6 : SET|PRECOMP 140 ns|MFMPREC|FAST
+62CDC : clear pending interrupts
+62CE2 : sync word (not used for writing)
+62CE8 : disk DMA off
+62CEE : DMA buffer
+62CF6 : write $18E2 words (written twice, as required)
+62D02 : clear pending interrupts
+62D08 : interrupt requests
+62D0C : DSKBLK (write finished)?
+62D10 : yes
+62D14 : left button aborts
+62D20 : disk DMA off
+
+62D28 {
+MFMEncodeLong - encode the data bits of d0 (bits 0, 2, ... 30) and
+add clock bits: a clock bit is 1 when the data bits on both sides are
+0. The first clock bit depends on the last bit already in the buffer.
+In: d0, a2 -> output (advanced by 4).
+}
+62D28 : data bits only
+62D2E : d2 = inverted data bits
+62D36 : d1 = copy
+62D38 : inverted data shifted left ...
+62D3A : ... and right
+62D3C : (assume a 0 before the first bit)
+62D40 : clock = both neighbours 0
+62D42 : data + clock
+62D44 : previous long ended with a 1?
+62D4A : no
+62D4E : yes: no clock bit at the start
+62D52 : store
+
+62D56 {
+SelectDF0 / SelectDF1 - choose the drive in DriveSelect and select it.
+SelectDrive: all lines inactive with /MTR low, then the select byte
+(which has /MTR high): the drive latches its motor bit when it is
+selected, so this selects the drive with the motor off. The motor is
+switched on later by SelectLowerHead/SelectUpperHead.
+}
+62D56 : DF0
+62D5E : no side/direction bits active
+62D6A : DF1 (unused)
+62D7E : deselect, /MTR low
+62D86 : select the drive
+62D92 : DF0 (unused)
+62D9C : DF1 (unused)
+62DA6 : deselect everything (unused)
+62DAE : reselect, motor off
+
+62DBA {
+AllMotorsOff - select each drive DF0-DF3 in turn with /MTR high, so
+every drive latches "motor off", and leave them deselected.
+}
+62DBA : deselect all
+62DC2 : DF0, motor off
+62DD2 : DF1, motor off
+62DE2 : DF2, motor off
+62DF2 : DF3, motor off
+62DFC : (unused) step with the stored direction
+62E0A : (unused) pick a head from bit 0 of d2
+
+62E16 {
+SeekTrack0 - step outwards until /TK0 reports track 0 (at most 80
+steps).
+}
+62E16 : at most 80 steps
+62E18 : drive status
+62E1E : already at track 0?
+62E22 : no: step
+62E28 : one step out
+62E2C : settle
+62E30 : drive status
+62E36 : track 0 yet?
+62E3A : next step
+
+62E40 {
+StepOut / StepIn - one step pulse with DIR set (out) or clear (in).
+}
+62E40 : DIR = 1 (outwards)
+62E4E : DIR = 0 (inwards)
+62E58 : /MTR low, selects high ...
+62E5C : ... except the chosen drive
+62E62 : /STEP low
+62E6C : /STEP high: the head moves
+62E74 : about 3 ms
+
+62E82 {
+SelectLowerHead / SelectUpperHead - set the SIDE line and reselect
+the drive with /MTR low, which turns its motor on.
+}
+62E82 : side 0 (lower head)
+62E92 : side 1 (upper head) (unused)
+62E9E : deselect, /MTR low, SIDE as chosen
+62EA8 : select the drive: motor on
+62EB4 : settle
+62EBA : MFM track buffer ($7BE7E, inside the loaded image area)
+62EBE : CIAB PRB value that selects the drive ($F7 = DF0)
+62EC0 : SIDE/DIR bits for the next PRB write
+62EC2 : decoded hiscore track (67 longs)

@@ -1,0 +1,254 @@
+# Preferences - the main page gadget handler and its helpers (hunk 10).
+
+10:0BFC {
+=====================================================================
+MainGadget - handle a GADGETDOWN/GADGETUP message of the main page
+(gadgets 0-44, switch on the GadgetID):
+   0 Cancel  1 Use  2 Save            (return 1 / -1 / 2)
+   3/4   CLI on / off                 5/6  text 60 / 80 columns
+   7     Reset All (GetDefPrefs)      8    Last Saved (read the file)
+   9     Reset colours                10-12 mouse speed 1 / 2 / 4
+  13     Change Printer -> printer page (gadgets 45-69)
+  14     Edit Pointer -> pointer editor (own screen)
+  15-18  select colour 0-3            19   screen centring box
+  20-22  red / green / blue sliders   23-32 clock digits
+  33/34  clock up / down              35   key repeat delay slider
+  36     key repeat speed slider      37   double-click slider
+  38-41  (no visible function: they shift two bits into EggCode)
+  42     Change Serial -> serial page (gadgets 94-111)
+  43/44  Workbench interlace on / off
+Sliders only set DragMode on GADGETDOWN; the MOUSEMOVE messages that
+follow are handled by TrackSlider. Most cases call SetPrefs at the end
+so the change is seen at once. Returns 0 to keep going.
+Easter eggs: with EggCode2 halves equal to $1985 the Reset Colours
+gadget, with $0F0F choosing mouse speed 2, and with $CCFF choosing
+colour 3 show a hidden credit line in the window title.
+=====================================================================
+}
+10:0BFC = MainGadget
+10:0C58 = MainGadget_Cases
+10:0CB2 = MG_Cancel
+10:0CBE = MG_Use
+10:0CCA = MG_Save
+10:0CD6 = MG_CLIOn
+10:0D34 = MG_CLIOff
+10:0D90 = MG_Text60
+10:0DF0 = MG_Text80
+10:0E50 = MG_ResetAll
+10:0EA4 = MG_LastSaved
+10:0EE4 = MG_ResetColors
+10:0F88 = MG_MouseSpeed
+10:1050 = MG_ChangePrinter
+10:1144 = MG_EditPointer
+10:133A = MG_SelectColor
+10:13E8 = MG_Centring
+10:1400 = MG_SliderRed
+10:1416 = MG_SliderGreen
+10:142E = MG_SliderBlue
+10:1446 = MG_ClockDigit
+10:147E = MG_ClockUp
+10:150A = MG_ClockDown
+10:1576 = MG_RepeatDelay
+10:15B8 = MG_RepeatSpeed
+10:15FE = MG_DoubleClick
+10:1640 = MG_Egg11
+10:166C = MG_Egg01
+10:169C = MG_Egg00
+10:16C8 = MG_Egg10
+10:1774 = MG_ChangeSerial
+10:16F8 = MG_LaceOn
+10:1736 = MG_LaceOff
+10:1852 = MG_Default
+10:1858 = MG_SetPrefs
+10:0C06 : a3 -> ReplyPending
+10:0C0C : a4 -> ClockField
+10:0C12 : SetPrefs 'RealThing' flag = FALSE
+10:0C1A : msg->IAddress = the gadget
+10:0C20 : a0 = its SpecialInfo
+10:0C24 : d5 = 1: call SetPrefs at the end
+10:0C2A : GadgetID
+10:0C36 : below 0 ...
+10:0C42 : ... or above 44: ignore
+10:0CB6 : Cancel: return 1 (main gets 0)
+10:0CC2 : Use: return -1 (main gets -2)
+10:0CCE : Save: return 2 (main gets 1)
+10:0CE4 : CLI on: un-highlight the old choice ...
+10:0CFA : ... EnableCLI = 1 ...
+10:0D20 : ... and highlight the new one
+10:0D2A : (no SetPrefs needed)
+10:0D42 : CLI off: un-highlight ...
+10:0D58 : ... EnableCLI = 0 ...
+10:0D7C : ... highlight
+10:0DB6 : FontHeight = 9 (60 columns)
+10:0E16 : FontHeight = 8 (80 columns)
+10:0E58 : Reset All: un-highlight everything
+10:0E68 : GetDefPrefs(&Prefs, 232)
+10:0E7C : BackupPrefs = Prefs
+10:0E8C : show the new values (and move the sliders)
+10:0E92 : find the default printer in the list
+10:0EAC : Last Saved: un-highlight everything
+10:0EB8 : read DEVS:system-configuration into Prefs
+10:0EBE : keep the current interlace setting
+10:0ED2 : show the new values
+10:0EF8 : Reset colours: colours 0-3 from BackupPrefs ...
+10:0EFC : ... also into Prefs
+10:0F2E : sliders of the selected colour
+10:0F34 : easter egg: EggCode2 ...
+10:0F4A : ... both halves equal ...
+10:0F5C : ... and $1985?
+10:0F72 : title: "Carl EXEC Sassenrath reminds: All things are in Flux!"
+10:0F78 : (only once)
+10:0F9E : mouse speed: un-highlight
+10:0FAA : GadgetID - 10 ...
+10:0FBA : ... * 2 = PointerTicks (0 -> 1): 1, 2 or 4
+10:0FC8 : (0 becomes 1)
+10:0FE6 : highlight
+10:101A : easter egg: $0F0F ...
+10:1026 : ... and speed 2?
+10:103E : title: "Watch out for more software from Barry Walsh."
+10:1056 : Change Printer: lock the window
+10:105E : the clock may not draw
+10:106A : remove gadgets 0-44
+10:1070 : FirstGadgetIndex = 45
+10:1078 : Page = 1
+10:1080 : freeze the egg code
+10:1090 : reply now
+10:1096 : (so the main loop does not)
+10:1098 : run the printer page
+10:10A6 : remove gadgets 45-69
+10:10AC : back to page 0
+10:10C8 : redraw it
+10:10D4 : add gadgets 0-44 again
+10:10E0 : DrawClock
+10:10F6 : frame the selected colour
+10:1104 : highlights
+10:1122 : RefreshGadgets
+10:112A : the clock may draw again
+10:1136 : unlock
+10:114A : Edit Pointer: lock the window
+10:1150 : FirstGadgetIndex = 80
+10:115A : remember the window position ...
+10:1160 : ...
+10:1166 : NewWindow flags without ACTIVATE
+10:116C : Page = 3
+10:1174 : freeze the egg code
+10:1190 : FirstGadget = gadget 80
+10:119C : reply now
+10:11AA : close the font ...
+10:11B2 : ... and the main window
+10:11B8 : run the pointer editor
+10:11C0 : ACTIVATE again
+10:11D2 : reopen the main window where it was
+10:11FC : OpenWindow
+10:1216 : failed: alert ...
+10:121C : ... and clean up (BUG: then carries on with no window)
+10:122A : Workbench screen moved down?
+10:1248 : put it back to the top
+10:1258 : font again
+10:1270 : SetFont
+10:128A : failed: alert
+10:12AC : (same BUG)
+10:12C4 : redraw page 0
+10:12D0 : DrawClock
+10:12E6 : frame the selected colour
+10:12F4 : highlights
+10:1312 : RefreshGadgets
+10:131E : unlock
+10:1326 : NewWindow back to 0,0
+10:134A : select colour: un-frame the old box
+10:1352 : ColorBox = GadgetID (15-18)
+10:136A : frame the new box
+10:137A : set the R/G/B sliders
+10:13A8 : easter egg $CCFF ...
+10:13B0 : ... and colour 3?
+10:13C8 : title: "Many thanks to Judy Braddick for Diskcopy & Info."
+10:13E8 : screen centring: DragMode 3
+10:13F0 : track it at once
+10:1400 : red slider (DragMode 0)
+10:1416 : green slider (DragMode 1)
+10:142E : blue slider (DragMode 2)
+10:144C : clock digit: ClockField = GadgetID - 23 + 1 ...
+10:1454 : ... with gaps for the separators
+10:1488 : clock up: lock the clock fields
+10:1494 : no field selected: 13 = minutes
+10:1498 : a time field (9-13)?
+10:14AE : time digit n - 9 ++
+10:14C2 : date digit n - 1 ++
+10:14C6 : BUG: Permit without a matching Forbid (unbalances the task-switching count)
+10:14CC : normalise the date/time
+10:14F0 : DrawClock
+10:1512 : clock down: no field: 13
+10:152C : time digit n - 9 --
+10:1540 : date digit n - 1 --
+10:1544 : normalise downwards
+10:155C : DrawClock
+10:1578 : key repeat delay: HorizPot ...
+10:158E : ... (pot + 1) * 2 >> 16 = seconds
+10:15A8 : ... low word * 15 = microseconds
+10:15BE : key repeat speed: inverted HorizPot ...
+10:15D4 : seconds
+10:15EE : microseconds
+10:1600 : double-click time: pot ...
+10:1616 : seconds
+10:1630 : microseconds
+10:164C : only GADGETUP counts
+10:1660 : EggCode = EggCode << 2 | 3
+10:1690 : EggCode = EggCode << 2 | 1
+10:16BC : EggCode = EggCode << 2 | 0
+10:16EC : EggCode = EggCode << 2 | 2
+10:1708 : interlace on: un-highlight
+10:170E : LaceWB = 1
+10:1726 : highlight
+10:174C : interlace off: LaceWB = 0
+10:177A : Change Serial: lock the window
+10:1786 : remove gadgets 0-44
+10:178C : FirstGadgetIndex = 94
+10:1794 : Page = 4
+10:17A2 : reply now
+10:17AA : run the serial page
+10:17BE : remove gadgets 94-111
+10:17E0 : redraw page 0
+10:17EC : gadgets 0-44 again
+10:1858 : anything changed?
+10:186C : SetPrefs(&Prefs, 232, FALSE): show it at once
+10:1876 : keep going
+
+10:187E {
+ShowSettings(prefs, setSliders) - highlight the current choices of
+the main page (mouse speed, CLI, text size, interlace) and set the
+colour sliders; with setSliders the other sliders, the view position
+and the colours are updated from prefs first (SetGadgets). The
+highlights are drawn in COMPLEMENT mode, so calling this twice with
+the same values removes them again - the callers do that around
+every change.
+}
+10:187E = ShowSettings
+10:1896 : sliders, view, colours from prefs
+10:18B4 : mouse speed
+10:18C8 : CLI on/off ...
+10:18EE : text size ...
+10:190E : colour sliders
+10:1924 : interlace
+
+10:1936 {
+HighlightLace(off) - complement a frame around the interlace "On" (0)
+or "Off" (1) gadget (gadget 43 + off).
+}
+10:1936 = HighlightLace
+
+10:1A32 {
+SetGadgets(prefs) - move the slider knobs (key repeat delay, key
+repeat speed, double-click time) and the screen centring box to the
+values in prefs with ModifyProp, then apply the view position, load
+the colours and SetPrefs(prefs, 232, FALSE).
+}
+10:1A32 = SetGadgets
+
+10:1C12 {
+SetView(prefs, dx, dy, move) - with 'move', add dx/dy (clipped to
+-33..31) to the view offsets in prefs, limited so that the display
+stays in the hardware window (ViewInitX + offset <= 129, ViewInitY +
+offset <= 62). If the View's DxOffset/DyOffset differ from
+ViewInit + offset, set them and RemakeDisplay, then SetPrefs.
+}
+10:1C12 = SetView

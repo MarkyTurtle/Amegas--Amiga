@@ -1,0 +1,514 @@
+# Preferences - printer list, file I/O, sub pages, clock, run-time.
+
+14:0000 {
+ScanPrinters - list DEVS:printers: every entry becomes a 34-byte node
+with its name (prefixed by a space, padded to 30 characters), then a
+pointer array PrinterNames is built: [0] blank, [1] " Custom",
+[2..n+1] the drivers, [n+2] blank, and bubble-sorted alphabetically.
+Failing AllocMem calls are not checked.
+}
+14:0000 = ScanPrinters
+14:002E : Lock("DEVS:printers", ACCESS_READ)
+14:0048 : Examine the directory
+14:0056 : fib_DirEntryType > 0: a directory?
+14:0066 : next entry
+14:0088 : name = " " ...
+14:00AA : ... + file name ...
+14:00D0 : ... padded with blanks
+14:00E6 : add it to the list
+14:00EC : PrinterCount++
+14:0100 : UnLock
+14:011C : pointer array: (count + 3) * 4 bytes
+14:013C : fill it from the node list
+14:0162 : [1] = " Custom"
+14:0192 : bubble sort: name[i] > name[i+1]?
+14:01D2 : swapped: another pass
+
+14:01EE {
+StrGreater(a, b) - 1 if string a sorts after b, else 0.
+}
+14:01EE = StrGreater
+14:0224 {
+AddPrinterNode(name) - allocate a 34-byte node, link it in front of
+PrinterNodes and copy the 30-character name into it.
+}
+14:0224 = AddPrinterNode
+14:0270 {
+FreePrinterList - free the pointer array and all nodes.
+}
+14:0270 = FreePrinterList
+14:02CC {
+FindPrinter - look the Preferences' PrinterFilename up in the list:
+PrinterIndex = its position (the custom printer name buffer is then
+filled from WorkName), or 0 with the name copied to the buffer when
+it is not a listed driver. Returns 1 if found.
+}
+14:02CC = FindPrinter
+14:0362 {
+MatchPrinter(listname) - compare " " + PrinterFilename (padded to 30
+characters) with a list entry.
+}
+14:0362 = MatchPrinter
+
+16:0000 {
+WriteSysConfig(prefs) - write the 232-byte Preferences to
+DEVS:system-configuration (MODE_OLDFILE first so the file keeps its
+place; if that fails it is deleted and created anew). A short write
+deletes the file. Returns prefs, or 0 on failure.
+}
+16:0000 = WriteSysConfig
+16:0012 : Open(file, MODE_OLDFILE)
+16:0024 : not there: delete (whatever is left) ...
+16:0034 : ... and create it (MODE_NEWFILE)
+16:0050 : Write(fh, prefs, 232)
+16:005A : Close
+16:0060 : all written?
+16:0072 : no: delete the broken file
+
+16:0086 {
+ReadSysConfig(prefs) - read DEVS:system-configuration into prefs; if
+there is none, use GetDefPrefs and write a new file.
+BUGS: d3 (the "read worked" flag) is only set when the file opens, so
+on a missing file the test uses whatever the caller had in d3; the
+check of the Read length branches to the next instruction either way;
+and GetDefPrefs is called without its size argument.
+}
+16:0086 = ReadSysConfig
+16:009A : Open(file, MODE_OLDFILE)
+16:00B0 : Read(fh, prefs, 232)
+16:00C0 : (no effect: both paths go on here)
+16:00C6 : Close
+16:00CE : BUG: d3 not set if Open failed
+16:00D4 : no file: defaults (size argument missing)
+16:00DC : and save them
+
+18:0000 {
+GraphicPage - printer graphics page (gadgets 70-79): image
+positive/negative, aspect horizontal/vertical, shade black-and-white
+/ grey scale / colour, threshold slider (1-15). Returns when OK
+(copies the fields to BackupPrefs) or Cancel (restores them from it).
+}
+18:0000 = GraphicPage
+18:0020 : DrawPage(rp, Page)
+18:002E : AddGadgets(70, 79)
+18:0034 : threshold ...
+18:009A : ... sets the slider
+18:00C8 : RefreshGadgets
+18:00E2 : highlight image ...
+18:00FC : ... aspect ...
+18:0116 : ... shade
+18:0126 : draw the threshold value box
+18:0140 : Wait
+18:014E : GetMsg
+18:016E : MOUSEMOVE: the threshold slider
+18:0176 : gadget: GraphicGadget
+18:0184 : ReplyMsg
+18:01B6 : Cancel: restore the fields
+18:01CE : OK: keep them
+
+18:01DE {
+CopyGraphicFields(from, to) - copy PrintImage, PrintAspect,
+PrintShade and PrintThreshold between two Preferences copies.
+}
+18:01DE = CopyGraphicFields
+18:0200 {
+GraphicGadget - gadgets 70-79: 70 Cancel (1), 71 OK (2), 72/73 image
+positive/negative, 74/75 aspect, 76-78 shade, 79 threshold slider
+(DragMode 8). Option changes ignore GADGETDOWN.
+}
+18:0200 = GraphicGadget
+18:026C = GraphicGadget_Cases
+18:046C {
+GraphicEgg - easter egg: with EggCode2 = $4FE6 in both halves and
+threshold 15, show "INTUITION by =RJ Mical= Software Artist Deluxe".
+}
+18:046C = GraphicEgg
+18:04BE {
+NotOne(x) - 0 if x == 1, else 1 (unused).
+}
+18:04BE = NotOne
+18:04D0 {
+Nothing - empty function.
+}
+18:04D0 = Nothing
+18:04D6 {
+DrawThreshold(value) - show the threshold as a box filled with the
+corresponding grey (pattern) next to the slider.
+}
+18:04D6 = DrawThreshold
+18:0568 {
+PotToThreshold(pot) - convert a slider position to the threshold
+1-15 using the step table at hunk 19 +$34.
+}
+18:0568 = PotToThreshold
+18:0596 {
+AllocImages - copy the gadget images into chip memory (AllocRemember,
+MEMF_CHIP) and point the Image structures at the copies; then decode
+the credit lines in place (NOT of every word). Returns 0 on success.
+}
+18:0596 = AllocImages
+18:05CE : AllocRemember(&ImageRemember, size, MEMF_CHIP)
+18:06A2 : decode: every word inverted
+18:06B8 {
+FreeImages - FreeRemember(&ImageRemember, TRUE).
+}
+18:06B8 = FreeImages
+
+20:0000 {
+SetColor(viewport, box, r, g, b) - store colour (box - 15) of the
+Preferences as $0RGB and show it with SetRGB4.
+}
+20:0000 = SetColor
+20:0062 {
+SetColorSliders(box) - split the colour of box 15-18 into red, green
+and blue and move the three main-page sliders there (pot = n * $1111).
+}
+20:0062 = SetColorSliders
+
+22:0000 {
+=====================================================================
+PrinterPage - printer page (gadgets 45-69). Shows the printer driver
+list (up/down arrows), a custom name, the port (parallel/serial),
+paper type, size and length, pitch, spacing, quality and margins,
+and leads on to the graphics page. OK copies the changed fields to
+BackupPrefs and stores the selected driver name; Cancel restores the
+fields from BackupPrefs.
+=====================================================================
+}
+22:0000 = PrinterPage
+22:002A : custom name buffer = WorkName
+22:0038 : FindPrinter
+22:0046 : not found: index = PrinterType
+22:0058 : integer gadgets: paper length ...
+22:0066 : ... left margin ...
+22:0074 : ... right margin
+22:008A : their texts
+22:00CC : DrawPage(rp, 1)
+22:00DA : AddGadgets(45, 69)
+22:0108 : RefreshGadgets
+22:0122 : highlight pitch ...
+22:0138 : ... quality ...
+22:014E : ... spacing ...
+22:0164 : ... paper size ...
+22:017A : ... paper type
+22:0180 : show the printer list
+22:0190 : frame the port
+22:01AA : Wait
+22:01B8 : GetMsg
+22:01C6 : reply it afterwards (unless the graphics page did)
+22:01E4 : GADGETUP/DOWN: PrinterGadget
+22:01F6 : ReplyMsg
+22:0228 : Cancel: restore the fields from BackupPrefs
+22:022E : FindPrinter
+22:02E8 : OK: copy the fields to BackupPrefs
+
+22:02F8 {
+CopyPrinterFields(from, to) - copy the printer settings (port,
+pitch, quality, spacing, margins, paper, type, file name) between two
+Preferences copies.
+}
+22:02F8 = CopyPrinterFields
+22:0368 {
+PrinterGadget - gadgets 45-69 (switch on GadgetID - 45):
+   45 Cancel (1)  46 OK (2)  47-49 pitch  50/51 quality
+   52/53 spacing  54-58 paper size  59/60 paper type
+   61 custom printer name  62 paper length  63 left margin
+   64 right margin  65 Graphic Select -> graphics page
+   66 previous driver  67 next driver  68 parallel  69 serial
+Easter eggs (EggCode2 halves equal): $1515 + pitch Fine "To the
+original Amiga crew! ...", $D1D1 + left margin 315 "Dedicated to
+Penny Ridell ...", $D2D2 + "previous" at the top of the list "Caryn
+and =RJ= Love 4 Ever", $DA1E + serial "Luck Trucking Dale ...",
+$A0A0 + parallel "Salute to the Commodore-Amiga folks ...".
+}
+22:0368 = PrinterGadget
+22:03C6 = PrinterGadget_Cases
+22:03F8 = PRG_Cancel
+22:03FE = PRG_OK
+22:047C = PRG_Pitch
+22:051E = PRG_Quality
+22:0578 = PRG_Spacing
+22:05D4 = PRG_PaperSize
+22:062E = PRG_PaperType
+22:0688 = PRG_CustomName
+22:06CC = PRG_PaperLength
+22:0712 = PRG_LeftMargin
+22:079E = PRG_RightMargin
+22:097A = PRG_Graphics
+22:0814 = PRG_PrevDriver
+22:07E4 = PRG_NextDriver
+22:08F8 = PRG_Parallel
+22:0872 = PRG_Serial
+22:03FE : OK: PaperLength from its gadget
+22:0408 : a '-' typed (negative)?
+22:06A8 : custom name: WorkName = text ...
+22:06AC : ... and PrinterFilename
+22:06B8 : FindPrinter (selects the list entry if it is one)
+22:07EC : next driver: not past the end?
+22:07F6 : PrinterIndex++
+22:07FC : PrinterType = index
+22:0808 : redraw the list
+22:0814 : previous driver: at the top?
+22:081C : PrinterIndex--
+22:0822 : PrinterType = index
+22:0854 : at the top with egg code $D2D2?
+22:0864 : title: "Caryn and =RJ= Love 4 Ever"
+
+22:0AB4 {
+ShowPrinterList(full) - show three lines of the driver list (the
+selected one in the middle, highlighted) next to the arrows.
+}
+22:0AB4 = ShowPrinterList
+22:0C18 {
+Nothing2 - empty function.
+}
+22:0C18 = Nothing2
+22:0C20 {
+CheckLeftMargin - keep the left margin below the right one and at
+least 1, then update its gadget (UpdateLeftMargin).
+}
+22:0C20 = CheckLeftMargin
+22:0C5C {
+UpdateLeftMargin - RemoveGadget / new text / AddGadget / Refresh for
+the left margin integer gadget.
+}
+22:0C5C = UpdateLeftMargin
+22:0CE4 {
+CheckRightMargin - keep the right margin above the left one, then
+update its gadget.
+}
+22:0CE4 = CheckRightMargin
+22:0D20 = UpdateRightMargin
+22:0DA8 {
+CheckPaperLength - fix up the paper length and update its gadget.
+}
+22:0DA8 = CheckPaperLength
+22:0DC2 = UpdatePaperLength
+
+24:0000 {
+=====================================================================
+SerialPage - serial page (gadgets 94-111): baud rate and buffer size
+(each with up/down arrows and a text field), read bits, write bits,
+stop bits, parity and handshaking. The values live in the nibbles of
+SerRWBits (read/write bits), SerStopBuf (stop bits/buffer size) and
+SerParShk (parity/handshake). OK copies the fields to BackupPrefs,
+Cancel restores them.
+=====================================================================
+}
+24:0000 = SerialPage
+24:0026 : DrawPage(rp, 4)
+24:0034 : AddGadgets(94, 111)
+24:0044 : baud rate text
+24:005C : buffer size text
+24:008A : RefreshGadgets
+24:00AC : highlight read bits ...
+24:00CC : ... write bits ...
+24:00E8 : ... stop bits ...
+24:0102 : ... parity ...
+24:011E : ... handshake
+24:0134 : Wait
+24:0142 : GetMsg
+24:0166 : SerialGadget
+24:0170 : ReplyMsg
+24:01A2 : Cancel: restore the fields
+24:01BA : OK: keep them
+
+24:01CA {
+CopySerialFields(from, to) - copy BaudRate, SerRWBits, SerStopBuf and
+SerParShk between two Preferences copies.
+}
+24:01CA = CopySerialFields
+24:01EC {
+SerialGadget - gadgets 94-111 (switch on GadgetID - 94):
+  94/95 baud up/down (wraps 0-7)  96/97 buffer size up/down (0-5)
+  98/99 read 7/8 bits  100/101 write 7/8 bits  102/103 1/2 stop bits
+  104-106 parity none/even/odd  107-109 handshake xON/xOFF, RTS/CTS,
+  none  110 OK (2)  111 Cancel (1)
+Easter egg: baud down with EggCode2 = $396C shows " Preferences
+written by Barry Walsh and Jon Prince."
+}
+24:01EC = SerialGadget
+24:024A = SerialGadget_Cases
+24:073C = Nothing3
+24:0744 {
+ShowBaud - print the baud rate text for BaudIndex and store the index
+in Prefs.BaudRate.
+}
+24:0744 = ShowBaud
+24:07CA {
+ShowBufSize - print the buffer size text for BufSizeIndex and store
+it in the low nibble of SerStopBuf.
+}
+24:07CA = ShowBufSize
+
+26:0000 {
+AllocClockTask(remember) - allocate a Task structure (MEMF_PUBLIC |
+MEMF_CLEAR) and a 16000-byte stack with AllocRemember and fill in the
+stack pointers. Returns the task or 0.
+}
+26:0000 = AllocClockTask
+26:0082 {
+StopClockTask(remember) - if the clock task runs: set ClockFlags bit
+0, signal it and poll every 6 ticks until it has removed itself, then
+free its memory.
+}
+26:0082 = StopClockTask
+
+28:0000 {
+TimeToText - convert the minutes of ClockStamp into the "HH:MM"
+text of TimeHour.
+}
+28:0000 = TimeToText
+28:00A2 {
+DateToText - convert the day number of ClockStamp (days since
+1 Jan 1978) into year, month and day fields, counting leap years.
+}
+28:00A2 = DateToText
+28:0178 {
+FormatDate(year, month, day) - write the date as the digit fields
+DateMonth, DateDay and DateYear.
+}
+28:0178 = FormatDate
+28:0218 {
+DrawClock(rp) - print the date as "DD Mon YY" (the month name from
+MonthNames) and the time as "HH:MM" on the main page.
+}
+28:0218 = DrawClock
+28:031C {
+SetClock - convert the edited date/time fields back into a DateStamp
+and set the system time with timer.device (SetSystemTime).
+}
+28:031C = SetClock
+28:04E6 {
+ClockCarryUp - after an increment: carry overflowing seconds, minutes,
+hours, days (per month, leap years) and months upwards.
+}
+28:04E6 = ClockCarryUp
+28:0600 = ClockCarryUp_Cases
+28:0684 {
+ClockCarryDown - the same after a decrement.
+}
+28:0684 = ClockCarryDown
+28:07B0 = ClockCarryDown_Cases
+28:0812 {
+SetSystemTime(secs) - open timer.device and send TR_SETSYSTIME.
+}
+28:0812 = SetSystemTime
+28:08E4 {
+=====================================================================
+ClockTaskCode - body of "PreferencesTimeTask": opens a port and
+timer.device, waits the seconds left to the next full minute, then
+once a minute advances the clock fields (ClockSemaphore) and, if the
+main page is showing and nobody else is drawing (AttemptSemaphore on
+DrawSemaphore), redraws the clock. Quits when signalled with
+ClockFlags bit 0 set.
+BUG: if timer.device cannot be opened it loops forever (bra *).
+=====================================================================
+}
+28:08E4 = ClockTaskCode
+28:0948 = ClockTask_Hang
+28:098A = ClockTask_Loop
+28:08FE : CreatePort(NULL, 0)
+28:090C : CreateStdIO(port)
+28:0920 : failed: clean up and remove itself
+28:093A : OpenDevice("timer.device", UNIT_VBLANK, io, 0)
+28:0948 : BUG: no timer - hang for ever
+28:0950 : quit signal
+28:0976 : seconds into the minute = ticks / 50
+28:0988 : less than 3 s to the next minute: wait a whole one
+28:0990 : timer request: d3 seconds
+28:0998 : wait for the timer or the quit signal
+28:09B4 : take the timer reply
+28:09C8 : quit requested?
+28:09D4 : yes: clean up and remove itself
+28:09E8 : one more minute (units digit)
+28:09EE : carry
+28:09FE : window closed?
+28:0A10 : window free?
+28:0A24 : main page shown?
+28:0A36 : DrawClock
+
+28:0A56 {
+StartClockTask - AllocClockTask, name it "PreferencesTimeTask" and
+AddTask it with ClockTaskCode.
+}
+28:0A56 = StartClockTask
+28:0AA0 {
+ClockTaskExit(signals) - abort the pending timer request (unless it
+just completed), close the device, free the I/O request and the port,
+clear ClockTask and RemTask(NULL).
+}
+28:0AA0 = ClockTaskExit
+28:0B16 {
+TimerDelay(secs, micros, io) - send a TR_ADDREQUEST.
+}
+28:0B16 = TimerDelay
+
+30:0000 {
+UDivMod - Green Hills run-time: unsigned 32/32 division.
+In: d1 = dividend, d2 = divisor. Out: d1 = quotient, d0 = remainder.
+}
+30:0000 = UDivMod
+30:0040 {
+LMul - 32 x 32 -> 32-bit multiply: d0 = d0 * d1.
+}
+30:0040 = LMul
+30:0060 {
+UMod - d0 = d0 % d1 (unsigned).
+}
+30:0060 = UMod
+30:006C {
+UDiv - d0 = d0 / d1 (unsigned).
+}
+30:006C = UDiv
+30:007A {
+LMod - d0 = d0 % d1 (signed, sign of the dividend).
+}
+30:007A = LMod
+30:009E {
+LDiv - d0 = d0 / d1 (signed).
+}
+30:009E = LDiv
+32:0000 {
+NewList(list) - amiga.lib.
+}
+32:0000 = NewList
+33:0000 {
+CreatePort(name, pri) - amiga.lib: allocate a signal and a MsgPort,
+make it public with AddPort if it has a name.
+}
+33:0000 = CreatePort
+33:009C {
+DeletePort(port) - amiga.lib.
+}
+33:009C = DeletePort
+35:0000 {
+CreateStdIO(port) - amiga.lib: CreateExtIO(port, 48).
+}
+35:0000 = CreateStdIO
+35:0018 {
+DeleteStdIO(io) - amiga.lib.
+}
+35:0018 = DeleteStdIO
+37:0000 {
+CreateExtIO(port, size) - amiga.lib: allocate and initialise an I/O
+request (NT_MESSAGE, reply port).
+}
+37:0000 = CreateExtIO
+37:0048 {
+DeleteExtIO(io) - amiga.lib.
+}
+37:0048 = DeleteExtIO
+40:0000 {
+dos.library glue (amiga.lib): load DOSBase into a6, move the stacked
+C arguments into the registers the LVO expects and call it.
+}
+41:0000 {
+exec.library glue (amiga.lib).
+}
+42:0000 {
+graphics.library glue (amiga.lib).
+}
+43:0000 {
+intuition.library glue (amiga.lib).
+}

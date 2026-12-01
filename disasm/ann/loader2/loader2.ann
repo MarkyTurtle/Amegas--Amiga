@@ -1,0 +1,49 @@
+# loader2 - the second program in s/startup-sequence.
+
+0:0000 {
+=====================================================================
+loader2 - boots the game.
+Its file name is six non-breaking spaces ($A0), so it is invisible in
+a directory listing. It reserves $22400 bytes at the fixed address
+$5D900 with AllocAbs, reads df0:ntscamegas there and jumps to it.
+NOTE: ntscamegas is $22700 bytes long, so the Read (max $FFFFF bytes)
+writes 768 bytes beyond the AllocAbs block, up to $80000. Neither the
+AllocAbs nor the Open result is checked.
+=====================================================================
+}
+0:0000 = Start
+0:0000 : $22400 bytes ...
+0:0006 : ... at $5D900
+0:000C : a6 = ExecBase
+0:0012 : AllocAbs (result ignored)
+0:0016 : any version
+0:0018 : a1 -> "dos.library"
+0:001E : OldOpenLibrary
+0:0022 : keep DOSBase
+0:0028 : open the game file
+0:002C : read it
+0:0030 : close it
+0:0034 : a1 = $5D900
+0:003A : start the game (never returns)
+0:003C = OpenGame
+0:003C : a6 = DOSBase
+0:0042 : name
+0:0048 : MODE_OLDFILE
+0:004E : Open
+0:0052 : handle (not checked)
+0:005A = ReadGame
+0:005A : a6 = DOSBase
+0:0060 : handle
+0:0066 : buffer = $5D900
+0:006C : read everything (up to $FFFFF bytes)
+0:0072 : Read
+0:0078 = CloseGame
+0:0078 : handle
+0:007E : a6 = DOSBase
+0:0084 : Close
+0:008A = FileHandle
+0:008E = LoadAddress
+0:008E : $0005D900
+0:0092 = GameName
+0:00A1 = DOSName
+0:00AE = DOSBase

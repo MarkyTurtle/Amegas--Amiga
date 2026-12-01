@@ -1,0 +1,158 @@
+# Sound effects (samples in pr.sounds, played directly on Paula).
+
+626EC {
+AudioOff - stop DMA on all four audio channels.
+}
+626EC : audio DMA off
+
+626F6 {
+SilenceChannels - point channels 0-2 at the empty sprite (2 zero
+words, length 1) so that when the current one-shot sample ends Paula
+loops silence instead of repeating it. Called every frame.
+}
+626F6 : channel 0: length 1 word
+626FE : channel 1
+62706 : channel 2
+6270E : channel 0: loop on zeros
+62718 : channel 1
+62722 : channel 2
+
+6272E {
+DMAWait - short delay (~400 loops) so Paula notices a DMA change.
+}
+6272E : count
+62734 : busy wait
+6273A {
+DeadCode_6273A - unreachable leftover (pops the stack and returns).
+}
+62744 : (shared rts for the sound routines in demo mode)
+
+62746 {
+=====================================================================
+Sound effects. Each routine returns at once in the demo, stops the
+channel, waits, then plays one sample from pr.sounds (one-shot: the
+next SilenceChannels makes it stop at the end).
+  Sfx_Start      ch0  +$0000  $DAC words   start of a life
+  Sfx_BrickBreak ch0  +$1B58  $BB8 words   brick destroyed
+  Sfx_BrickHit   ch0  +$1C98  $B18 words   brick damaged
+  Sfx_HardBrick  ch0  +$7850  $9C4 words   indestructible/power stone
+  Sfx_Bat        ch0  +$32C8  $C4E words   ball hits the bat (vol 45)
+  Sfx_BallLost   ch2  +$4B64 $109A words   ball lost (period $FA)
+  Sfx_AlienDie   ch2  +$5B04  $8CA words   alien destroyed (vol 16)
+  Sfx_Capsule    ch2  +$6C98  $FA0 words   capsule released (period $1F4)
+  Sfx_Multiball  ch1  +$8BD8  $834 words   multiball
+  Sfx_Laser      ch1  +$9C40 $1388 words   laser shot (period $12A)
+  Sfx_Unused     ch1  same as Sfx_Multiball, never called
+Period $166 (about 10 kHz) unless noted; volume 64 unless noted.
+=====================================================================
+}
+62746 : demo?
+62750 : yes: silent
+62754 : save d0/a0
+62758 : channel 0 DMA off
+62760 : wait
+62764 : sample
+6276A : AUD0LC
+62770 : length
+62778 : full volume
+62780 : period
+62788 : channel 0 DMA on
+62790 : wait (Paula has latched the sample) ...
+62794 : ... then queue silence for when it ends
+62798 : restore d0/a0
+6279E : demo?
+627B0 : channel 0 DMA off
+627B8 : wait
+627BC : sample at +$1B58
+627C8 : AUD0LC
+627CE : length
+627D6 : full volume
+627DE : period
+627E6 : channel 0 DMA on
+627F4 : demo?
+62806 : channel 0 DMA off
+6280E : wait
+62812 : sample at +$1C98
+6281E : AUD0LC
+62824 : length
+6282C : full volume
+62834 : period
+6283C : channel 0 DMA on
+6284A : demo?
+6285C : channel 0 DMA off
+62864 : wait
+62868 : sample at +$7850
+62874 : AUD0LC
+6287A : length
+62882 : full volume
+6288A : period
+62892 : channel 0 DMA on
+628A0 : demo?
+628B2 : channel 0 DMA off
+628BA : wait
+628BE : sample at +$32C8
+628CA : AUD0LC
+628D0 : length
+628D8 : volume 45
+628E0 : period
+628E8 : channel 0 DMA on
+628F6 : demo?
+62908 : channel 2 DMA off
+62910 : wait
+62914 : sample at +$4B64
+62920 : AUD2LC
+62926 : length
+6292E : volume 32
+62936 : period $FA
+6293E : channel 2 DMA on
+62946 : wait ...
+6294A : ... then queue silence
+62954 : demo?
+62966 : channel 2 DMA off
+6296E : wait
+62972 : sample at +$5B04
+6297E : AUD2LC
+62984 : length
+6298C : volume 16
+62994 : period $FA
+6299C : channel 2 DMA on
+629A4 : wait ...
+629A8 : ... then queue silence
+629B2 : demo?
+629C4 : channel 2 DMA off
+629CC : wait
+629D0 : sample at +$6C98
+629DC : AUD2LC
+629E2 : length
+629EA : full volume
+629F2 : period $1F4
+629FA : channel 2 DMA on
+62A02 : wait ...
+62A06 : ... then length 1 (stops after one pass)
+62A14 : demo?
+62A26 : channel 1 DMA off
+62A2E : wait
+62A32 : sample at +$8BD8
+62A3E : AUD1LC
+62A44 : length
+62A4C : full volume
+62A54 : period
+62A5C : channel 1 DMA on
+62A6A : demo?
+62A7C : channel 1 DMA off
+62A84 : wait
+62A88 : sample at +$9C40
+62A94 : AUD1LC
+62A9A : length
+62AA2 : full volume
+62AAA : period $12A
+62AB2 : channel 1 DMA on
+62AC0 : demo?
+62AD2 : channel 1 DMA off
+62ADA : wait
+62ADE : sample at +$8BD8
+62AEA : AUD1LC
+62AF0 : length
+62AF8 : full volume
+62B00 : period
+62B08 : channel 1 DMA on

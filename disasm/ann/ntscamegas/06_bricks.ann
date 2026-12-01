@@ -1,0 +1,448 @@
+# Bricks ("stones"): hits, special types, level loading and drawing.
+
+5F226 {
+=====================================================================
+HitBrick - the ball (or a laser shot) has hit the brick at a0.
+Brick map cell: low nibble = strength (bit 3 set = indestructible
+"survivor" stone), high nibble = colour index. The byte 20 cells on
+(+$14) is the special type, dispatched through BrickTypeTable:
+   0 normal              1 SHEET stone (drops a bonus capsule)
+   2 EXIT stone (bonus, ends the level)      3 normal
+   4 POWER stone (only breaks while the left button is held)
+   5,6 multi-hit stone (loses strength without the normal path)
+   7 SPREADER (passes its strength to the 4 diagonal neighbours)
+   8 normal              9 JUMPER (moves one row up when hit)
+  10 KILLER (the ball is lost)               11-15 normal
+In: a0 -> cell, a3 -> ball. Saves d0-d2/a1.
+=====================================================================
+}
+5F226 : save registers (restored at HitBrick_Exit)
+5F22A : brick position in pixels
+5F230 : BrickY
+5F236 : BrickX
+5F23E : special type
+5F242 : 0-15
+5F246 : *4
+5F24A : a1 -> jump table
+5F250 : handler
+5F254 : go
+5F256 : handlers for special types 0-15
+
+5F29A {
+Brick_Sheet - type 1: drop a bonus capsule, then normal damage.
+}
+5F29A : keep the brick pointer
+5F29C : start a capsule falling
+5F2A2 : damage the brick
+
+5F2A6 {
+Brick_Exit - type 2: bonus of 500 + 30 per brick left, and the level
+ends (BricksLeft = 0).
+}
+5F2A6 : +500
+5F2B2 : bricks left ...
+5F2B8 : ... * 30
+5F2BC : added to the score
+5F2C2 : level complete
+5F2C8 : damage the brick
+
+5F2CC {
+Brick_Type3 - no special effect.
+}
+5F2CC : normal damage
+
+5F2D0 {
+Brick_Power - type 4: breaks only while the left button is held,
+otherwise the ball just bounces off.
+}
+5F2D0 : left button held?
+5F2D8 : yes: normal damage
+5F2DC : no: "hard" sound, no damage
+
+5F2E4 {
+Brick_Type5 - types 5/6: lose one strength point (when strength >= 2)
+without the normal damage path. Becomes type 6.
+}
+5F2E4 : d7 = strength
+5F2EA : 0 or 1?
+5F2EE : yes: normal damage (destroys it)
+5F2F2 : strength - 1
+5F2F6 : a1 -> colour index table ...
+5F2FC : ... indexed by the new strength
+5F2FE : colour for redrawing
+5F304 : colour nibble = strength
+5F308 : cell = colour | strength
+5F30A : store and redraw
+5F30E : type 6 from now on
+5F314 : "hard stone" sound
+5F318 : done
+
+5F31C {
+Brick_Spreader - type 7: the stone drops to strength 1 and gives
+strength-1 to each of its 4 diagonal neighbours (which become
+spreaders too and are counted as new bricks if they were empty).
+}
+5F31E : d7 = strength
+5F324 : 0 or 1?
+5F328 : yes: normal damage
+5F32C : keep the brick pointer
+5F32E : this stone: strength 1
+5F332 : strength for the neighbours
+5F336 : colour from the colour table
+5F344 : colour nibble = strength
+5F348 : d7 = new cell value
+5F34A : up-left neighbour
+5F350 : set it
+5F354 : up-right
+5F35A : set it
+5F35E : down-left
+5F364 : set it
+5F368 : down-right
+5F36E : set it
+5F372 : restore the brick pointer
+5F374 : normal damage on this stone
+
+5F378 {
+SetBrick - put a spreader stone with value d7 at a0 and draw it.
+An empty cell counts as a new brick (BricksLeft + 1).
+}
+5F378 : was the cell empty?
+5F37A : no
+5F37E : one more brick to clear
+5F386 : store strength/colour
+5F388 : special type 7
+5F38E : its position
+5F3A0 : draw it
+
+5F3A8 {
+Brick_Type8 - no special effect.
+}
+5F3A8 : normal damage
+
+5F3AC {
+Brick_Jumper - type 9: the stone drops to strength 1 and a copy with
+strength-1 appears one row up (as a jumper).
+}
+5F3AC : d7 = strength
+5F3B2 : 0 or 1?
+5F3B6 : yes: normal damage
+5F3BA : keep the brick pointer
+5F3BC : this stone: strength 1
+5F3C0 : one row up
+5F3C6 : strength for the copy
+5F3CA : colour from the colour table
+5F3D8 : colour nibble = strength
+5F3DC : d7 = new cell value
+5F3DE : set it (type 7) ...
+5F3E2 : ... then make it a jumper
+5F3E8 : restore the brick pointer
+5F3EA : normal damage on this stone
+
+5F3EE {
+Brick_Killer - type 10: touching it loses the ball.
+}
+5F3EE : ball lost
+
+5F3F8 {
+Brick_Damage - normal hit.
+Indestructible stones just make a sound. Otherwise strength - 1; at 0
+the brick is erased: +9 points, BricksLeft - 1, and the ball's Y
+speed gains $311/65536. When the speed's integer part reaches 2 it is
+turned into one more step per frame instead (speed - 1, steps + 1).
+A damaged brick is redrawn: same colour, picture for the new strength.
+}
+5F3FA : d2 = strength
+5F400 : indestructible?
+5F404 : yes
+5F408 : strength - 1 in the map
+5F40C : and in d2
+5F410 : not destroyed yet
+5F414 : destroyed: clear the cell
+5F416 : its position
+5F428 : (colour $1F, unused by EraseBrick)
+5F430 : break sound
+5F434 : restore the background there
+5F438 : one brick fewer
+5F440 : +9 points
+5F44A : ball speeds up a little
+5F452 : speed reached 2?
+5F458 : no
+5F45C : yes: one more step per frame ...
+5F464 : ... at speed 1 again
+5F46A : restore registers
+5F470 : still there: redraw it, a1 -> colour table
+5F476 : colour index ...
+5F478 : ... from the high nibble
+5F47E : (colour nibble is unchanged)
+5F486 : redraw it
+5F48C : hit sound
+5F494 : indestructible: "hard" sound
+
+5FDA6 {
+LoadLevel - copy one level into the current brick map.
+In: a3 = offset of the level in prvlevel's data.
+A level is 800 bytes: 20 rows of 20 cells + 20 type bytes. The
+remaining 10 rows of the map are cleared.
+}
+5FDA6 : + prvlevel buffer
+5FDAC : + its fake hunk header
+5FDB2 : a5 -> brick map
+5FDB8 : 200 longs = 800 bytes
+5FDBC : copy
+5FDC2 : 100 longs = 400 bytes
+5FDC6 : clear the rest
+
+5FDCE {
+DrawLevel - draw the background and all bricks; count BricksLeft.
+Runs 7 passes over 26 rows of the map. Pass 0 also draws each brick's
+shadow. On passes 4 and 6 indestructible stones are drawn in their
+own colour and on pass 5 in colour $17, so they flash once while the
+level is drawn ("SURVIVOR STONES FLASHING WHITE").
+Brick graphics: special type 1-15 -> its own picture; otherwise
+strength 2-6 -> picture with that many pips.
+}
+5FDCE : background tiles
+5FDD2 : pass 0
+5FDD4 : recount the bricks each pass
+5FDDA : a6 -> brick map
+5FDE0 : screen offset: row 10
+5FDE6 : a1 -> plane pointers
+5FDEC : a0 -> colour index table
+5FDF2 : byte column 0
+5FDF6 : empty cell?
+5FDF8 : yes: skip
+5FDFC : d0 = cell
+5FE00 : indestructible?
+5FE04 : yes
+5FE08 : count it
+5FE10 : draw it normally
+5FE14 : indestructible: passes 0-3 normal
+5FE1C : plain graphic
+5FE1E : colour index
+5FE20 : d1 = colour
+5FE24 : odd pass?
+5FE28 : no: own colour
+5FE2C : yes: flash colour $17
+5FE34 : colour index
+5FE36 : d1 = colour
+5FE3C : special type (a6 already moved on)
+5FE44 : has one?
+5FE48 : yes: use its picture
+5FE4E : strength
+5FE56 : 15?
+5FE5A : yes: picture 15 (plain)
+5FE5E : else pips picture $10+strength
+5FE62 : draw the brick
+5FE66 : pass 0?
+5FE68 : no
+5FE6C : yes: draw its shadow
+5FE70 : next brick on screen (16 px)
+5FE74 : next map byte
+5FE78 : end of the 20 cells?
+5FE7C : no
+5FE80 : yes: column 0
+5FE82 : next brick row on screen (9 lines)
+5FE86 : skip the 20 type bytes
+5FE8C : 26 rows done?
+5FE90 : no
+5FE94 : next pass
+5FE98 : 7 passes
+
+5FEA2 {
+DrawBrickPlanes - draw one 16 x 9 brick.
+In: d7 = graphic number, d1 = colour (bit n set = plane n+1 gets the
+graphic, clear = plane cleared), d4 = screen offset, a1 -> plane
+pointers. Out: a3 = plane 5 + 9 rows (used by DrawBrickShadow).
+}
+5FEA2 : *4 for the graphics table
+5FEA6 : plane 0
+5FEA8 : a2 -> plane pointers
+5FEAA : a4 -> graphics table
+5FEB0 : a4 -> picture
+5FEB4 : a3 = plane
+5FEB6 : 9 rows
+5FEB8 : this plane in the colour?
+5FEBA : no: clear
+5FEBE : copy a row
+5FEC2 : next row
+5FED0 : clear a row
+5FED4 : next row
+5FEDE : next plane
+5FEE2 : 5 planes
+
+5FEEC {
+DrawBrickShadow - set plane 5 (the shadow plane) in a 16 x 9 area 8
+pixels right of the brick and 9 lines (one brick row) lower.
+In: a3 = plane 5 + 9 rows (from DrawBrickPlanes), d4 = offset.
+}
+5FEEC : 9 rows
+5FEEE : all bits set
+5FEF0 : left byte (x+8)
+5FEF4 : right byte (x+16)
+5FEF8 : next row
+
+5FF04 {
+DrawBackground - fill the playfield (rows 10-261, 40 bytes wide) on
+all 5 planes with the 32 x 36 tile of CurBackground.
+Also invalidates the bat's saved background.
+}
+5FF04 : a0 -> bat object
+5FF0A : saved background is no longer valid
+5FF0E : a0 -> plane pointers
+5FF14 : plane 0
+5FF16 : a1 = plane
+5FF1A : start at row 10
+5FF20 : stop at row 262
+5FF26 : a2 -> background block
+5FF2C : $90 bytes of tile per plane
+5FF34 : a2 -> this plane's tile
+5FF36 : up to 7 tile bands
+5FF38 : 36 rows per band
+5FF3A : a3 -> tile row
+5FF3C : 10 x 32 px = 320 px
+5FF3E : tile row
+5FF40 : fill
+5FF46 : skip the last 2 bytes of the row
+5FF48 : end of the screen?
+5FF4A : next row (stops at the end)
+5FF4E : next band
+5FF52 : next plane
+5FF54 : 5 planes
+
+5FF5E {
+EraseBrick - remove the brick at (BrickX, BrickY): copy the
+background tile back and fix the shadows. The brick above and the
+one above-left cast shadows into this cell; this brick's own shadow
+on the cells below and below-right is removed if they are empty.
+In: a0 -> the brick's map cell.
+}
+5FF5E : save registers
+5FF66 : row within the 36-row tile: ...
+5FF6C : ... (Y - 10) ...
+5FF72 : ... mod 36
+5FF7E : * 4 bytes per tile row
+5FF82 : odd brick column?
+5FF8A : no
+5FF8E : yes: right half of the 32-px tile
+5FF96 : d0 = X
+5FF9C : d1 = Y
+5FFA2 : * 42
+5FFA6 : X / 8
+5FFAA : screen offset
+5FFAC : 5 planes
+5FFAE : a3 -> plane pointers
+5FFB4 : a2 -> background block
+5FFBA : a1 = plane
+5FFBC : 9 rows
+5FFBE : tile word -> screen
+5FFC4 : next screen row
+5FFC8 : next tile row
+5FFD0 : next plane's tile ($90 - 9*4)
+5FFD4 : next plane
+5FFD8 : a1 = plane 5 (shadow plane) ...
+5FFDC : ... at the brick
+5FFDE : shadow bits = $FF
+5FFE0 : brick up-left?
+5FFE4 : no
+5FFE8 : (and not column 0)
+5FFF2 : its shadow covers our left byte
+5FFF6 : back up 9 rows
+5FFFA : right byte
+5FFFE : brick above?
+60002 : no
+60006 : its shadow covers our right byte
+6000A : back up 9 rows
+6000E : now clear (bits = 0)
+60012 : the row below
+60016 : brick below?
+6001A : yes: leave it
+6001E : no: remove our shadow there
+60022 : back up 9 rows
+60026 : next byte
+6002A : brick below-right?
+6002E : yes: leave it
+60032 : no: remove our shadow there
+60036 : restore registers
+
+6003C {
+DrawShadowColumn - write byte d1 into 9 rows at a1 (stride 42).
+}
+6003C : 9 rows
+6003E : write
+60040 : next row
+
+6004A {
+BrickToXY - pixel position of the brick at a0.
+Out: d0 = Y (row*9 + 10), d1 = X (column*16).
+}
+6004E : d1 = offset in the brick map
+60058 : / 40 = row
+6005E : row * 40
+60062 : d1 = column
+60064 : Y = row * 9 ...
+60068 : X = column * 16
+6006C : ... + 10
+
+60072 {
+DrawBrick - draw the brick at a0 at (BrickX, BrickY) in colour
+BrickColour, plus its shadow on the cells below/below-right if they
+are empty.
+}
+60072 : save registers
+60078 : special type
+6007C : has one?
+6007E : yes: use its picture
+60082 : else strength ...
+60088 : ... + $10 (pips picture)
+6008C : *4
+6008E : a2 -> graphics table
+60094 : a4 -> picture
+6009A : a3 = map cell
+6009C : a0 -> plane pointers
+600A6 : X ...
+600AC : ... / 8
+600B0 : Y ...
+600B6 : ... * 42
+600BA : screen offset
+600BC : 5 planes
+600BE : plane 0
+600C0 : a1 = plane ...
+600C2 : ... at the brick
+600C4 : 9 rows
+600CA : a2 -> picture
+600CC : this plane in the colour?
+600D2 : no: clear
+600D6 : copy a row
+600D8 : next row
+600E6 : clear a row
+600E8 : next row
+600F2 : next plane number
+600F6 : next plane
+600FA : 9 rows of shadow (a1 = plane 5, 9 rows down)
+600FC : no shadow yet
+600FE : cell below empty?
+60102 : no
+60106 : yes: shadow in byte x+8
+6010C : cell below-right empty?
+60110 : no
+60114 : yes: shadow in byte x+16
+6011A : draw the shadow
+6011C : next row
+60126 : restore registers
+60D68 : colour index -> bitplane colour (bit n = plane n+1)
+61C80 : brick pictures: 0-15 by special type, $10-$1F by strength
+61D08 : plain brick: 8 rows $FFFE + an empty row (gap)
+61D50 : type 1: dot (sheet stone)
+61D62 : type 2: exit stone
+61D74 : type 4: power stone
+61D86 : type 10: skull (killer stone)
+61D98 : type 7: spreader stone
+61DAA : type 9: jumper stone
+61DBC : strength 2: 2 pips
+61DCE : strength 3: 3 pips
+61DE0 : strength 4: 4 pips
+61DF2 : strength 5: 5 pips
+61E04 : strength 6: 6 pips
+61112 : Y of the brick being drawn/erased
+61114 : X of the brick being drawn/erased
+6111A : colour of the brick being drawn (bit n = plane n+1)

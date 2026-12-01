@@ -1,0 +1,336 @@
+# Boot, system set-up, file loading and shutdown.
+
+5D900 {
+=====================================================================
+ AMEGAS (Digitek, 1987) - main program "ntscamegas"
+ Program and graphics: Guido Bartels.  Music: Karsten Obarski.
+ Text inside says "DEMO VERSION AUGUST 1987".
+
+ This file is a raw, absolute-addressed binary (no hunk header).
+ loader2 does AllocAbs($22400,$5D900), Read()s the whole file there
+ and JMPs to $5D900. The file is really $22700 bytes long, so the
+ Read writes 768 bytes past the end of the AllocAbs block, up to $80000.
+
+ Memory map of the image
+   $5D900  code: start-up, music replay, game logic, HUD, bricks,
+           bonuses, aliens, bat blitter, sound effects, hiscore
+           trackloader, picture unpacker, copy protection
+   $60C34  game variables, ball and player structures
+   $60D7A  game copper list ($60F4E: title-picture copper list)
+   $610C6  sprite objects and sprite image data
+   $61C80  brick graphics, text strings, file names, hiscore table
+   $633B4  embedded Ultimate Soundtracker module "amegas" + samples
+   $7494E  embedded IFF ILBM title picture (320x256, 32 colours)
+
+ Program flow
+   Start -> InitSystem (bitplanes + copy protection) -> load the seven
+   data files -> take over the display -> TitleLoop (attract mode:
+   title picture, hiscores, stone guide, demo game). A mouse click
+   starts a game: StartGame -> NextLevel -> StartLife -> MainLoop.
+
+ Display: 336 x 264 (42 bytes per row), 5 bitplanes, 32 colours,
+ hardware sprites for balls, capsules, laser shots and aliens, and
+ a blitter-drawn bat. The copper list changes palette per band.
+
+ Start - entry point (from loader2).
+   1. InitSystem: allocate the five chip-RAM bitplanes, run the
+      copy-protection check (never returns on a copied disk).
+   2. Open dos.library and AllocMem one buffer per data file.
+   3. Read each df0: data file straight into its buffer (raw).
+   4. Build pointer tables into the loaded graphics.
+   5. Kill OS interrupts/DMA, install copper list, load hiscores,
+      start the music, then enter TitleLoop (never returns).
+ NOTE (original bugs): the AllocMem failure branches don't match the
+ order of the Shutdown free chain (see Shutdown), and dos.library is
+ never closed.
+=====================================================================
+}
+5D900 : allocate bitplanes, check copy protection
+5D904 : test 6 longs: the 5 planes plus the long after the table
+5D906 : a0 -> bitplane pointer table
+5D90C : non-zero pointer found?
+5D90E : loop until one is non-zero (or 6 checked)
+5D912 : never taken: the 6th long is code (non-zero), so the test can't fail
+5D916 : write the (empty) sprite pointers into the copper list
+5D91A : CurBackground = DefaultPalette-$2D0, so that ...
+5D924 : ... SetPalette reads its colours from DefaultPalette
+5D92E : load the start-up palette into the copper list
+5D932 : clear d0-d7/a1-a6 from a table of zeros
+5D93C : a0 = 0
+5D942 : a1 -> "dos.library"
+5D948 : a6 = ExecBase
+5D94E : version 0 (any)
+5D954 : OldOpenLibrary("dos.library")
+5D958 : keep DOSBase (never checked for failure, never closed)
+5D95E : $6C00 bytes for prv.alis
+5D964 : MEMF_PUBLIC|MEMF_CLEAR
+5D970 : AllocMem
+5D974 : alien graphics buffer
+5D97A : failed -> nothing to free
+5D97E : $24C0 bytes for prv.bgv2
+5D984 : MEMF_PUBLIC|MEMF_CLEAR
+5D994 : background tiles buffer
+5D99A : failed -> free prv.alis
+5D99E : $C350 bytes for pr.sounds (50000)
+5D9A4 : MEMF_CHIP|MEMF_CLEAR (Paula plays from it)
+5D9B4 : sound effect samples buffer
+5D9BA : BUG: frees pr.sounds (NULL) and leaks prv.bgv2
+5D9BE : $1F40 bytes for prv.md (8000)
+5D9C4 : MEMF_PUBLIC|MEMF_CLEAR
+5D9D4 : alien movement paths buffer
+5D9DA : BUG: frees prv.md (NULL) and leaks prv.bgv2
+5D9DE : $9DBC bytes for xymox (40380)
+5D9E4 : MEMF_CHIP|MEMF_CLEAR (blitter source)
+5D9F4 : bat graphics buffer
+5D9FA : failed -> free bgv2, md, sounds, alis (correct)
+5D9FE : $158 bytes for prv.char (344)
+5DA04 : MEMF_PUBLIC|MEMF_CLEAR
+5DA14 : font buffer
+5DA1A : BUG: frees prv.char (NULL) first
+5DA1E : $4B0 bytes: player 1 brick map
+5DA24 : MEMF_PUBLIC|MEMF_CLEAR
+5DA34 : buf_Bricks1
+5DA3A : BUG: leaks prv.char
+5DA3E : $4B0 bytes: player 2 brick map
+5DA44 : MEMF_PUBLIC|MEMF_CLEAR
+5DA54 : buf_Bricks2
+5DA5A : failed -> free Bricks1 and the rest (correct)
+5DA5E : $7408 bytes for prvlevel
+5DA64 : MEMF_PUBLIC|MEMF_CLEAR
+5DA74 : level data buffer
+5DA7A : failed -> free Bricks2 and the rest (correct)
+5DA7E : prvlevel is a fake one-hunk executable: skip its $24-byte
+5DA84 : hunk header; LevelData -> table of level offsets
+5DA8A : "df0:pr.sounds"
+5DA90 : Open (exits via Shutdown_FreeAll on failure)
+5DA94 : destination buffer
+5DA9A : Read up to $FFFFF bytes
+5DA9E : d7 = bytes read (ignored)
+5DAA0 : d1 = file handle
+5DAA6 : Close
+5DAAA : "df0:prv.alis"
+5DACA : "df0:prv.md"
+5DAEA : "df0:xymox"
+5DB0A : "df0:prv.bgv2"
+5DB28 : "df0:prvlevel"
+5DB48 : "df0:prv.char"
+5DB68 : BatFrameTable: 51 pointers into xymox
+5DB6E : first bat frame is at xymox+$3FC ...
+5DB78 : 51 entries
+5DB7E : store frame pointer
+5DB80 : ... each frame is $3C0 bytes (5 planes + mask)
+5DB86 : next frame
+5DB8A : BackgroundTable: 11 backgrounds, stored 4 times
+5DB90 : first background block in prv.bgv2
+5DB96 : 11 blocks
+5DB9C : copy for levels 12-22
+5DBA0 : copy for levels 23-33
+5DBA4 : copy for levels 34-44
+5DBA8 : levels 1-11
+5DBAA : each block is $310 bytes (5 planes x $90 + palette $40)
+5DBB0 : next block
+5DBB4 : AlienGfxTable: 8 alien sets
+5DBBA : first set in prv.alis
+5DBC0 : 8 sets
+5DBC6 : store set pointer
+5DBC8 : each set is $D80 bytes (27 animation frames of $80)
+5DBCE : next set
+5DBD2 : remember the OS interrupt enables
+5DBDC : disable all interrupts (the OS is now frozen)
+5DBE4 : DMA on: SET|DMAEN|BPLEN|COPEN|BLTEN|SPREN|DSKEN
+5DBEC : audio DMA off (channels 0-3)
+5DBF4 : (empty stub)
+5DBFA : bitplane+sprite pointers, start the game copper list
+5DBFE : deselect all drives, motors off
+5DC06 : select DF0 (motor off) ...
+5DC0E : ... and read the hiscore table from track 79
+5DC12 : clear registers again
+5DC1C : a0 = 0
+5DC22 : start music on the copper interrupt
+5DC26 : attract mode (never returns)
+5DC2A : 14 longs of zero for movem.l (clears d0-d7/a1-a6)
+
+602AA {
+InitSystem - find GfxBase, allocate the screen and check the disk.
+Called once from Start. The protection check loops forever on a copy.
+}
+602AA : GfxBase from the VBlank server list
+602AE : 5 x $2B50 bytes of chip RAM
+602B2 : copy protection (track 0, side 1)
+
+602BA {
+FreeSystem - give back the screen and the OS copper list.
+Only reached from Shutdown.
+}
+602BA : free the bitplanes
+602BE : put the system copper list back
+
+602C4 {
+AllocBitplanes - allocate five 336x264 bitplanes in chip RAM.
+Out: BitplanePtrs[0..4]. A failed allocation leaves a NULL entry.
+}
+602C4 : a5 -> table to fill
+602CA : 5 planes
+602CC : dbra count
+602CE : $2B50 = 42 bytes x 264 rows
+602D4 : MEMF_CHIP|MEMF_CLEAR
+602E0 : AllocMem
+602E4 : store (no failure check here)
+602E6 : next plane
+
+602EC {
+FreeBitplanes - free the planes in BitplanePtrs; stops at the first
+NULL entry.
+}
+602EC : a5 -> table
+602F2 : 5 planes
+602F4 : dbra count
+602F6 : size of one plane
+602FC : stop at the first NULL
+60302 : a1 = plane
+6030A : FreeMem (the pointer is not cleared)
+6030E : next plane
+
+60314 {
+FindGfxBase - find GfxBase without OpenLibrary().
+ExecBase+$90 is IntVects[5] (VERTB): its iv_Data points to the VERTB
+server list. The first server is graphics.library's VBlank handler,
+whose is_Data is GfxBase.
+}
+60314 : a0 = ExecBase
+6031A : a1 = IntVects[VERTB].iv_Data = server list
+6031E : a0 = lh_Head = first VBlank server (graphics.library)
+60320 : a1 = is_Data = GfxBase
+60324 : keep it
+6032C : graphics.library base, found via the VERTB server list
+60330 : 5 bitplane pointers (chip RAM, $2B50 bytes each)
+
+60348 {
+SetCopperBitplanes - write BitplanePtrs into the game copper list.
+NOTE: the dbra count of 5 makes it run 6 times. The 6th pointer is
+the long after BitplanePtrs (the first bytes of this routine's code),
+which goes into BPL6PT. That plane is not displayed, so it is harmless.
+}
+60348 : a0 -> pointers
+6034E : a1 -> BPL1PTH move in the copper list
+60354 : 6 iterations (5 intended)
+6035A : high word -> BPLxPTH value
+6035E : next copper move
+60364 : low word -> BPLxPTL value
+60368 : next copper move
+6036E : next plane
+
+60374 {
+InstallGameCopper - point the copper at the game copper list.
+Also sets the bitplane and sprite pointers inside it.
+}
+60374 : bitplane pointers into GameCopper
+60378 : sprite pointers into GameCopper
+6037C : COP1LC = GameCopper
+60386 : COP2LC = GameCopper too
+
+60392 {
+InstallPictureCopper - show the title picture: copy its palette and
+the bitplane pointers into PictureCopper, then start that list.
+}
+60392 : palette + plane pointers into PictureCopper
+60396 : COP1LC = PictureCopper
+603A0 : COP2LC = PictureCopper
+603AC : value for gb_copinit after restore (never set: 0)
+603B0 : value for gb_LOFlist after restore (never set: 0)
+
+603B4 {
+RestoreSystemCopper - restart the OS copper list from GfxBase.
+If GfxBase still points at the game's lists, those pointers are
+replaced with RestoreCopinit/RestoreLOFlist (both 0). This only runs
+on the Shutdown path, which the game never reaches in normal play.
+}
+603B4 : a0 = GfxBase
+603BA : COP1LC = gb_copinit (system copper list)
+603C2 : does gb_copinit point at our list?
+603CE : yes: replace it (with 0)
+603D6 : does gb_LOFlist point at our display part?
+603E2 : yes: replace it (with 0)
+
+5E168 {
+Shutdown - give everything back to the OS (unused).
+Nothing calls this: the game never exits. It was found by scanning.
+It restores INTENA, then falls into the free chain below.
+
+Shutdown_FreeAll is also the failure exit of OpenFileRead. That entry
+is reached by a branch from inside a subroutine, so the final rts
+returns into Start right after the "bsr OpenFileRead". Start then
+carries on reading into memory that has just been freed (original bug).
+
+The free chain order is prvlevel, Bricks2, Bricks1, char, xymox, bgv2,
+md, sounds, alis. That does not mirror the allocation order (alis,
+bgv2, sounds, md, xymox, char, Bricks1, Bricks2, prvlevel), so several
+of Start's failure branches free a NULL buffer or leak one.
+}
+5E168 : (empty stub)
+5E16E : saved INTENA bits
+5E174 : SET bit
+5E178 : re-enable the OS interrupts
+5E17E : screen copper back to the OS
+5E182 : free prvlevel
+5E198 : free Bricks2
+5E1AE : free Bricks1
+5E1C4 : free prv.char
+5E1DA : free xymox
+5E1F0 : free prv.bgv2
+5E206 : free prv.md
+5E21C : free pr.sounds
+5E232 : free prv.alis
+5E248 : free bitplanes, OS copper list
+5E24C : audio DMA off
+
+61E4C {
+OpenFileRead - Open(d1, MODE_OLDFILE) into ReadHandle.
+In:  d1 = file name.
+Failure branches to Shutdown_FreeAll (see the bug note there).
+}
+61E4C : a6 = DOSBase
+61E52 : MODE_OLDFILE
+61E58 : Open
+61E5C : remember the handle
+61E62 : opened?
+61E64 : no: free everything (and return into Start - bug)
+
+61E6A {
+OpenFileWrite - Open(d1, MODE_NEWFILE) into WriteHandle (unused).
+}
+61E6A : a6 = DOSBase
+61E70 : MODE_NEWFILE
+61E76 : Open
+61E7A : remember the handle (unchecked)
+
+61E82 {
+ReadFile - Read(ReadHandle, d2, $FFFFF). d0 = bytes read.
+}
+61E82 : a6 = DOSBase
+61E88 : file handle
+61E8E : "read everything"
+61E94 : Read
+
+61E9A {
+WriteFile - Write(WriteHandle, WriteBuffer, d3) (unused; d3 is
+whatever the caller left in it).
+}
+61E9A : a6 = DOSBase
+61EA0 : file handle
+61EA6 : buffer pointer
+61EAC : Write
+
+61EB2 {
+CloseFile - Close(d1).
+}
+61EB2 : a6 = DOSBase
+61EB8 : Close
+61EBE : handle of the file being read
+61EC2 : handle of the file being written (unused)
+61ECA : buffer for WriteFile (unused)
+61F2A : dos.library base (opened in Start)
+61F3A : prvlevel+$24: table of 38 level offsets (into prvlevel data)
+61F3E : current level number (0 before the first level)
+61F42 : 8 alien graphic sets (prv.alis + n*$D80)
+61F6A : 44 background blocks (11 blocks of prv.bgv2, repeated 4x)

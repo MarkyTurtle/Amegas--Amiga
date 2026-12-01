@@ -1,0 +1,536 @@
+# Game flow: attract mode, starting a game, levels, lives, game over.
+
+62566 {
+=====================================================================
+TitleLoop - attract mode (never returns).
+Cycles: title picture -> hiscore table -> stone guide -> one demo
+game. Each screen waits a while (WaitButton). A mouse button at any
+point starts a real game: left = one player, right = two players.
+The demo plays levels 1-10 in turn (DemoLevel).
+=====================================================================
+}
+62566 : HiScore = best score in the table
+62570 : 32-colour palette from the picture's CMAP
+62574 : switch to the picture copper list
+62578 : unpack the ILBM BODY into the bitplanes
+6257C : wait for a button or time-out
+62580 : button pressed?
+62582 : yes: start a game
+62586 : back to the game copper list
+6258A : top text band off
+6258E : background block 1 ...
+62598 : ... for the hiscore screen
+625A2 : top text band on
+625A6 : draw "THE BEST OF AMEGAS" and the table
+625AA : wait
+625B4 : stone guide screen
+625B8 : wait
+625C2 : demo lasts 1500 frames (30 s)
+625CC : set up a demo game
+625D0 : play it (returns when the demo ends)
+625D4 : next demo level ...
+625E4 : ... 0-9 ...
+625EE : ... then wrap to 0
+625F8 : a button was pressed: game copper list
+625FC : stop the title music
+62600 : wait for the button choice and play
+62604 : game over: back to the attract loop
+
+62608 {
+WaitButton - wait for a mouse button, with a time-out.
+Polls both buttons $C1 times per outer step for up to $1001 steps,
+colour-cycling the top text band between steps.
+Out: d0 = 0 on time-out; otherwise d0 is the remaining (non-zero)
+     count, meaning a button was pressed.
+}
+62608 : outer count (time-out)
+6260E : inner poll count
+62614 : left button down?
+6261C : yes: return d0 non-zero
+62620 : right button down? (POTGOR bit 10)
+62628 : yes
+6262C : count down the inner loop
+62638 : until it goes negative
+6263C : colour-cycle the top text band ...
+62646 : ... one step ...
+6264A : ... then point the cycler back at the bottom band
+62654 : next outer step
+62658 : timed out: d0 = 0
+6265C : copper colour block that ColourCycle animates
+62660 : level shown by the next demo game (0-9)
+62664 : demo bat: ball X delayed by one frame
+62666 : demo bat: ball X delayed by two frames
+62668 : demo frames left
+6266C : copy of CIAA PRA (bit 6 = left button, 0 = pressed)
+
+6266E {
+DemoInput - "player" for the attract-mode demo (InputHandler).
+The bat follows the ball's X position two frames late (minus 15, so
+the ball lands near the bat's centre). It fakes left-button clicks by
+cycling MouseButtons between $4F and $3F, which toggles bit 6, so a
+ball on the bat is launched. The demo ends when the timer runs out or
+the real left button is pressed: ball lost and no lives left.
+}
+6266E : bat X = ball X from two frames ago
+62678 : age the history
+62682 : newest sample: ball X ...
+6268C : ... minus 15 (bat centre)
+62694 : demo time left?
+626A2 : no: lose the ball ...
+626A8 : ... with no lives left -> game over
+626AE : count the fake button byte down ...
+626B6 : ... from $4F to $3F (bit 6 toggles)
+626C2 : and wrap
+626CA : real left button pressed?
+626D2 : no
+626D6 : yes: abort the demo
+626E2 : and pretend the button is still down
+
+5E360 {
+StartGame - wait for the player to choose, then play until game over.
+Left button = one player, right button = two players.
+Returns to TitleLoop when the game is over and not continued.
+}
+5E360 : left button?
+5E368 : yes: one player
+5E36C : right button?
+5E374 : neither: keep waiting
+5E378 : top text band off
+5E37C : two players
+5E384 : top text band off
+5E388 : one player
+5E38C : first level, first life (into MainLoop)
+5E390 : back here after GameOver: lives left (continued)?
+5E398 : no: game over for good
+5E39C : audio off
+5E3A0 : stop the hiscore music
+5E3A4 : carry on with the next life
+5E3AC : back to TitleLoop
+
+5E252 {
+StartDemo - set up a demo game: computer input, level DemoLevel.
+}
+5E252 : reset both players
+5E256 : the bat is driven by DemoInput
+5E260 : player 1 lives = 0
+5E268 : lives 0: NextLevel adds one, StartLife takes it (one life)
+5E270 : level = DemoLevel
+5E27A : player 2 lives = 0 (one player)
+5E282 : top text band off
+
+5E288 {
+StartOnePlayer - mouse input, player 2 gets no lives.
+}
+5E288 : set up as for two players ...
+5E28C : ... then remove player 2
+
+5E296 {
+StartTwoPlayers - audio off, mouse input, then InitPlayers.
+}
+5E296 : audio off
+5E29A : the bat follows the mouse
+
+5E2A4 {
+InitPlayers - reset both player records and load level 1 into both
+brick maps.
+Player record ($16 bytes): +0 level.l, +4 brick map.l, +8 score.l,
++$C lives.w, +$12 caught bonus.l.
+}
+5E2A4 : bat to the centre
+5E2A8 : player 1: level 0
+5E2B2 : player 1 brick map
+5E2BC : player 1 score 0
+5E2C2 : player 1: 4 lives in reserve
+5E2CA : player 2: level 1
+5E2D4 : player 2 brick map
+5E2DE : player 2 score 0
+5E2E4 : player 2: 5 (player 1's extra life comes from NextLevel)
+5E2EC : lives (player 1 plays first)
+5E2F4 : level 0
+5E2FE : background block 0
+5E308 : current player = 1
+5E312 : score 0
+5E318 : a0 -> level offset table
+5E31E : level 1 offset
+5E320 : into player 2's brick map
+5E32A : load
+5E32E : level 1 offset again
+5E330 : into player 1's brick map
+5E33A : load (CurBrickMap stays = player 1)
+
+5E3AE {
+NextLevel - advance to the next level and start a life on it.
+Levels run 1-37; after level 37 the table wraps to entry 1 (entry 0
+is only used for the very first level of a game). Falls into
+StartLife, so a new level also costs a life, which is then given back
+by the "lives+1" here.
+}
+5E3AE : release ball 1's sprite
+5E3B2 : a2 -> level offset table
+5E3B8 : d0 = level (index of the level to load)
+5E3BE : level + 1
+5E3C8 : index 38 or more?
+5E3CE : no
+5E3D2 : yes: wrap (keeps index 0 out of the cycle)
+5E3DC : *4 for the table
+5E3E2 : a3 = offset of this level
+5E3E4 : copy it into the current brick map
+5E3E8 : StartLife takes a life: give one back
+
+5E3F0 {
+=====================================================================
+StartLife - set up the playfield for a new life or level.
+Takes a life (game over if none left), clears all moving objects,
+picks the background and alien graphics for the level, sets the ball
+speed (2 sub-steps per frame, +1 for every pass through the 37
+levels), draws the level, shows both scores, prints "GET READY
+PLAYER n" (or "GAME OVER" in the demo), waits for a click, plays the
+bat's entry animation and then runs MainLoop.
+=====================================================================
+}
+5E3F0 : start-of-life sound
+5E3F4 : one life used
+5E3FC : none left?
+5E404 : game over
+5E408 : no capsule falling
+5E410 : release ball 2's sprite
+5E414 : release ball 3's sprite
+5E418 : release the capsule sprite
+5E41C : release the laser shot sprite
+5E420 : no aliens
+5E424 : ball not caught
+5E42A : normal bat width
+5E430 : 2 ball steps per frame
+5E438 : a1 -> background table
+5E43E : d0 = level
+5E444 : beyond level 37?
+5E44E : yes: next pass ...
+5E454 : ... the ball gets faster
+5E460 : level -> table index
+5E46A : a1 -> entry
+5E46C : background for this level
+5E472 : d0 = level ...
+5E47E : ... mod 8 ...
+5E484 : ... *4
+5E486 : a0 -> alien graphics table
+5E48E : alien set for this level
+5E494 : palette from the background block
+5E498 : draw background and bricks
+5E49C : draw the spare lives
+5E4A0 : which player is playing?
+5E4AE : player 2: save its score ...
+5E4B8 : ... switch to player 1 ...
+5E4C2 : ... and draw player 1's score
+5E4CC : no blinking
+5E4D2 : (UpdateHUD draws the current player's score)
+5E4D6 : switch back to player 2
+5E4E0 : its score
+5E4EA : "PLAYER 2"
+5E4F6 : player 1: save its score ...
+5E500 : ... switch to player 2 ...
+5E50A : ... and draw player 2's score
+5E514 : no blinking
+5E51E : back to player 1
+5E528 : its score
+5E532 : "PLAYER 1"
+5E53A : draw the hiscore: a0 -> plane pointers
+5E540 : a1 = plane 1
+5E542 : a3 = plane 5
+5E546 : plane 1, row 0, byte 16
+5E54C : plane 5, row 10, byte 17
+5E552 : d1 = hiscore
+5E558 : draw 7 digits
+5E55C : release ball 1's sprite
+5E560 : demo?
+5E56A : yes: different text
+5E56E : not the demo: "GET READY   PLAYER n"
+5E574 : 20 characters
+5E57A : text line 200 (bottom band)
+5E580 : print it
+5E584 : bottom text band on
+5E588 : silence the sound channels
+5E58C : update the HUD (blinking player number)
+5E590 : busy-wait for the vertical blank ...
+5E59A : ... counting loops (random seed)
+5E5A4 : acknowledge VERTB
+5E5AC : left button pressed?
+5E5B4 : no: keep waiting
+5E5BC : demo: "GAME OVER"
+5E5C2 : 9 characters
+5E5C8 : text line 200
+5E5CE : print it
+5E5D2 : bottom text band on
+5E5D6 : bat entry animation: a0 -> bat object
+5E5DC : a1 -> frame table
+5E5E2 : frame 31 ...
+5E5E6 : ... is the current frame
+5E5EC : frame 41 ...
+5E5F0 : ... is the animation target
+5E5F6 : bat line $C5 (one line higher than normal)
+5E5FC : bat X = $90 (centre)
+5E600 : no follow-on animation
+5E606 : sound
+5E60A : clear the text line ("@" is a blank glyph)
+5E610 : 20 characters
+5E616 : text line 200
+5E61C : print it
+5E620 : wait a frame (animates and draws the bat)
+5E624 : HUD
+5E628 : animation finished?
+5E634 : no: next frame
+5E638 : stop animating
+5E64C : one more frame
+5E650 : attach ball 1's sprite
+5E654 : bat back on its normal line
+5E660 : ball 1 Y speed 1.0
+5E66A : normal bat frame
+5E66E : read the mouse once to sync MouseLastX
+5E672 : bat X = $90
+5E67A : no follow-on animation
+5E680 : no animation to undo
+5E686 : ball sits on the bat
+5E690 : ... 20 pixels from the bat's left end
+5E698 : a3 -> ball 1
+5E69E : X speed 1.0
+5E6A8 : Y speed 1.0
+5E6B0 : not missed
+5E6B6 : Y = $CC (on the bat)
+5E6BC : draw the ball on the bat
+
+5E6C0 {
+=====================================================================
+MainLoop - one iteration per frame while a ball is in play.
+The work for the ball(s) is done by BallMode (a routine pointer that
+the bonuses change), which also waits for the next frame. Then:
+hiscore, right button (activate a caught bonus), game over, HUD,
+level complete, ball lost, and the falling capsule.
+=====================================================================
+}
+5E6C0 : demo?
+5E6CA : yes: skip
+5E6CE : let finished sound effects fall silent
+5E6D2 : a5 = current ball mode routine
+5E6D8 : run it (moves balls, waits for the frame)
+5E6DA : d0 = score
+5E6E0 : beat the hiscore?
+5E6E6 : no
+5E6EA : yes: new hiscore ...
+5E6F0 : ... and say so (every frame from now on)
+5E6F4 : right button pressed?
+5E6FC : no
+5E700 : ball still on the bat?
+5E70A : yes: can't switch now
+5E70E : switch to the caught bonus
+5E712 : lives below 0?
+5E71A : game over
+5E71E : HUD
+5E722 : any bricks left?
+5E72A : no: next level
+5E72E : ball still in play?
+5E736 : no: life lost
+5E73A : capsule falling?
+5E742 : no
+5E746 : a1 -> capsule object
+5E74C : capsule active (Y non-zero)?
+5E752 : no (Y = 0 during multiball)
+5E756 : d0 = capsule X
+5E75A : fall one line
+5E760 : d1 = new Y
+5E764 : below the catch zone?
+5E768 : yes
+5E76C : in the catch zone (Y $CA-$CF)?
+5E770 : yes: check against the bat
+5E774 : off the bottom?
+5E778 : yes: lost
+5E77C : a1 -> current animation entry
+5E782 : a0 = capsule frame
+5E784 : a2 = shadow frame
+5E786 : end of the animation table?
+5E78C : no
+5E790 : yes: restart
+5E796 : store the animation cursor
+5E79C : a1 -> copper list (sprite pointers)
+5E7A2 : SPR0PT := capsule frame
+5E7A4 : low word
+5E7A8 : high word
+5E7AE : keep X ...
+5E7B0 : ... and Y
+5E7B2 : position the capsule sprite
+5E7B6 : the shadow frame ...
+5E7BA : SPR6PT := shadow frame (low word ...
+5E7C0 : ... high word)
+5E7C4 : restore X
+5E7C6 : restore Y
+5E7C8 : shadow 7 pixels right ...
+5E7CC : ... and 7 lines down
+5E7D0 : position the shadow sprite
+5E7D8 : capsule lost: none falling
+5E7E0 : capsule inactive
+5E7E6 : release its sprite
+5E7EA : the bonus is gone
+5E7F4 : catch zone: d3 = capsule X
+5E7FA : a0 -> bat
+5E800 : d4 = bat X ...
+5E802 : ... - 8
+5E806 : left of the bat?
+5E808 : yes: keep falling
+5E80C : right end of the bat ...
+5E810 : ... (including an expanded bat)
+5E816 : right of the bat?
+5E818 : yes: keep falling
+5E81C : caught: +100 points
+5E826 : no capsule falling
+5E82E : capsule inactive
+5E834 : release its sprite
+5E838 : bonus ready (right button activates it)
+
+5E846 {
+ActivateBonus - switch to the caught bonus (right mouse button).
+Ends the current bonus: bat back to normal, extra balls and laser
+sprites released. If the old bonus changed the bat (laser, expand)
+its animation is played backwards. BallMode then becomes the new
+bonus routine, which sets itself up on the next frame.
+}
+5E846 : d0 = caught bonus
+5E84C : already active?
+5E852 : yes: nothing to do
+5E856 : any caught?
+5E85C : no
+5E860 : the bonus routine becomes the ball mode
+5E86A : used up
+5E870 : bat back to the normal frame
+5E874 : release ball 2
+5E878 : release ball 3
+5E87C : release the laser shots
+5E880 : ball not caught
+5E886 : normal bat width
+5E88C : was the bat changed?
+5E892 : no
+5E896 : no queued animation
+5E89C : animate the bat back ...
+5E8A6 : ... to its normal shape
+5E8B0 : done
+
+5E8B8 {
+ShowNewHiscore - print "NEW HISCORE" on the bottom text line.
+}
+5E8B8 : the text
+5E8BE : 21 characters
+5E8C4 : line 200
+5E8CA : print centred
+
+5E8E6 {
+LifeLost - the last ball has gone.
+Plays the bat's explosion animation, then with two players switches
+to the other player (if that player still has lives) and starts the
+next life.
+}
+5E8E6 : "ball lost" sound
+5E8EA : release the laser shots
+5E8EE : no aliens
+5E8F2 : a0 -> bat object
+5E8F8 : a1 -> frame table
+5E8FE : explosion: frame 22 ...
+5E908 : ... to frame 31
+5E912 : bat one line higher
+5E918 : no follow-on animation
+5E91E : release ball 1's sprite
+5E922 : wait a frame (animates the bat)
+5E926 : HUD
+5E92A : animation finished?
+5E936 : no
+5E93A : one more frame
+5E93E : stop animating
+5E952 : attach ball 1 again
+5E956 : no blinking
+5E95C : HUD
+5E960 : a0 -> player 1
+5E966 : is player 1 playing?
+5E96C : no
+5E970 : a1 -> player 2
+5E976 : player 2 has no lives?
+5E97A : then player 1 just carries on
+5E97E : player 1 out of lives?
+5E984 : no
+5E988 : yes: game over for player 1
+5E98C : save player 1, load player 2
+5E990 : player 2 is now current
+5E996 : next life
+5E99A : player 2 was playing: a1 -> player 1
+5E99C : a0 -> player 2
+5E9A2 : player 1 has no lives?
+5E9A6 : then player 2 carries on
+5E9AA : player 2 out of lives?
+5E9B4 : yes: game over for player 2
+5E9B8 : save player 2, load player 1
+5E9BC : player 1 is now current
+5E9C2 : next life
+
+5E9C6 {
+PlayerGameOver - two-player game: one player has run out of lives.
+Shows that player's game over (hiscore entry, continue option) with
+the music playing, then returns so the other player can go on.
+}
+5E9C6 : save all registers
+5E9CA : music on
+5E9CE : game over screen for this player
+5E9D2 : top text band off
+5E9D6 : bottom text band on
+5E9DA : audio off
+5E9DE : music off
+5E9E2 : restore registers
+
+5E07E {
+=====================================================================
+GameOver - hiscore table, name entry, and the "continue" option.
+Clears the sprites and shows the hiscore table. If the score made the
+table the player enters three letters (moved with the mouse, left
+button confirms) and the table is written back to disk (track 79).
+Then "PRESS RIGHT BUTTON TO CONTINUE": the right button restarts on
+the same level with score 0 and 5 lives. Otherwise (or after a
+time-out) it returns and the game ends.
+NOTE: the continue level index uses a wrap of 40/39 where NextLevel
+uses 38/37.
+=====================================================================
+}
+5E07E : bottom text band off
+5E082 : top text band on
+5E086 : top band colours white
+5E08A : no capsule falling
+5E092 : release ball 2
+5E096 : release ball 3
+5E09A : release the capsule
+5E09E : no aliens
+5E0A2 : release the laser shots
+5E0A6 : ball not caught
+5E0AC : normal bat width
+5E0B2 : put the score into the hiscore table
+5E0B6 : show the table
+5E0BA : demo?
+5E0C4 : yes: return straight away
+5E0C8 : music on
+5E0CC : did the score make the table?
+5E0D2 : no
+5E0D6 : wait until the left button is released
+5E0E2 : enter the name
+5E0E6 : write the table to disk
+5E0EA : top text band off
+5E0EE : palette
+5E0F2 : "PRESS RIGHT BUTTON TO CONTINUE"
+5E0F8 : line 107
+5E0FE : byte column 5
+5E104 : print with shadow
+5E108 : wait until the left button is released
+5E114 : wait for a button or time-out
+5E118 : right button?
+5E120 : no: game over
+5E124 : continue: score 0
+5E12A : 5 lives
+5E132 : a0 -> level offset table
+5E138 : d0 = level
+5E13E : level-1 = index of the current level
+5E144 : wrap at 40 (NextLevel wraps at 38)
+5E158 : *4
+5E15C : a0 -> entry
+5E15E : a3 = level offset
+5E160 : reload the level's bricks

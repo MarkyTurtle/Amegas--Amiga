@@ -1,0 +1,360 @@
+# Preferences - drawing helpers (hunk 2), pointer editor (hunk 4) and
+# gadget list / slider tracking helpers (hunk 12).
+
+2:0000 {
+DrawPage(rp, page) - draw the static parts of a page from the tables
+in hunk 3: filled rectangles (PageRects), lines (PageLines) and texts
+(PageTextPos/PageTexts). Page 3 (the pointer editor) also draws the
+pointer grid. Holds DrawSemaphore so the clock task does not draw at
+the same time. All x coordinates are shifted 20 pixels right.
+}
+2:0000 = DrawPage
+2:0044 = DrawPage_Rects
+2:00D0 = DrawPage_Lines
+2:0166 = DrawPage_Texts
+2:0032 : first rectangle of the page
+2:003A : JAM1
+2:004C : up to the last one
+2:0066 : pen
+2:00B6 : RectFill(rp, x1+20, y1, x2+20, y2)
+2:00CC : first line
+2:011E : Move(x1+20, y1)
+2:014A : Draw(x2+20, y2)
+2:0162 : first text
+2:01A4 : Move(x+20, y)
+2:01D6 : strlen
+2:01F4 : Text(rp, s, strlen(s))
+2:0206 : page 3 (pointer editor)?
+2:020A : draw the pointer grid
+
+2:0224 {
+strlen(s)
+}
+2:0224 = strlen
+
+2:0238 {
+ShowTitle(text) - SetWindowTitles(Window, text, -1): used to show the
+hidden credit lines.
+}
+2:0238 = ShowTitle
+
+2:025A {
+FrameColorBox(box, rp) - draw (in COMPLEMENT mode, so a second call
+removes it) a frame around colour box 15-18 of the main page.
+}
+2:025A = FrameColorBox
+2:0278 : box 15-18 -> 0-3
+2:029A : COMPLEMENT
+2:02DC : top edge
+2:031E : right edge
+2:035C : bottom edge
+2:0392 : left edge
+
+2:03AA {
+HighlightChoices(rp, value, groups) - complement the box of the
+selected option in each radio group whose bit is set in 'groups'; the
+option is taken from bits of 'value':
+  bit 1  ($2)    paper size (value bits 4-6)      [printer page]
+  bit 2  ($4)    paper type (bit 7)
+  bit 3  ($8)    print quality (bit 8)
+  bit 4  ($10)   line spacing (bit 9)
+  bit 5  ($20)   pitch (bits 10-11)
+  bit 6  ($40)   mouse speed (bits 0-2)            [main page]
+  bit 7  ($80)   text size (bit 3)
+  bit 8  ($100)  CLI on/off (bit 4)
+  bits 9-11      printer graphics: image, aspect, shade (value 0/1/2)
+  bits 12-16     serial: read bits, write bits, stop bits, parity,
+                 handshake
+Because the drawing mode is COMPLEMENT, the callers first call it with
+the old value (to remove the highlight) and then with the new one.
+}
+2:03AA = HighlightChoices
+2:03DA : COMPLEMENT
+2:03E6 : pen 3
+2:03EC : paper size?
+2:0438 : paper type?
+2:0490 : quality?
+2:04E8 : spacing?
+2:053A : pitch?
+2:058C : mouse speed?
+2:0614 : text size?
+2:0664 : CLI?
+2:06B6 : graphic: image?
+2:06F0 : graphic: aspect?
+2:072A : graphic: shade?
+2:0768 : serial: read bits?
+2:07A2 : serial: write bits?
+2:07DC : serial: stop bits?
+2:0816 : serial: parity?
+2:0850 : serial: handshake?
+
+2:089C {
+TextSizeBits(height) - value for HighlightChoices: 9 for FontHeight 9
+(60 columns), 8 otherwise. NOTE: HighlightChoices looks at bit 3,
+which is set in both 8 and 9, so the text size highlight cannot move
+between the two boxes.
+}
+2:089C = TextSizeBits
+2:08AE {
+CLIBits(enable) - value for HighlightChoices: 1 for CLI on, $10 for
+off (bit 4 selects the box).
+}
+2:08AE = CLIBits
+
+2:08C0 {
+DrawFrame(x, y, w, h) - complement a two-pixel wide frame (used to
+mark the selected printer port).
+}
+2:08C0 = DrawFrame
+2:09F0 {
+HighlightPort(port) - frame the "Parallel" (0) or "Serial" (1) port
+box on the printer page.
+}
+2:09F0 = HighlightPort
+
+2:0A2C {
+NumToText(buf, n) - write n (0-999) as decimal text without leading
+zeros.
+}
+2:0A2C = NumToText
+
+4:0000 {
+=====================================================================
+EditPointer - the pointer editor (gadgets 80-93) on its own screen:
+   80 Cancel   84 OK            81-83 red/green/blue sliders
+   85-87 pick sprite colour 1-3 92    pick transparent
+   88 the 16x9... grid (paint with the mouse, also while dragging)
+   89 Set Point (next click in the grid sets the hot spot)
+   90 Clear    91 Restore       93 Reset colours
+The pointer is edited directly in Prefs; BackupPrefs holds the old
+one: OK copies the result (image, hot spot, colours 17-19) into
+BackupPrefs, Cancel copies BackupPrefs back into Prefs.
+=====================================================================
+}
+4:0000 = EditPointer
+4:0010 = EditPointer_Wait
+4:002C = EditPointer_Msg
+4:000A : open the editor screen and window
+4:0024 : Wait(window port)
+4:0036 : GetMsg
+4:004A : MOUSEMOVE?
+4:0050 : yes: slider or painting
+4:005E : GADGETUP ...
+4:006A : ... or GADGETDOWN?
+4:0070 : PointerGadget: 1 Cancel, 2 OK, 0 continue
+4:007E : ReplyMsg
+4:00B0 : OK: Prefs -> BackupPrefs, close
+4:00C8 : Cancel: BackupPrefs -> Prefs, close
+
+4:00D8 {
+ClosePointerEditor(from, to) - copy the pointer (colours 17-19, hot
+spot, 36-word sprite image) from one Preferences copy to the other,
+put the sliders back if they were removed, close font, window and
+screen.
+}
+4:00D8 = ClosePointerEditor
+4:00E4 : colour 17
+4:00EA : colour 18
+4:00F0 : colour 19
+4:00F6 : hot spot x
+4:00FC : hot spot y
+4:0114 : sprite image (36 words)
+4:0122 : transparent pen selected (sliders removed)?
+4:012C : put the sliders back
+4:0138 : CloseFont
+4:0144 : CloseWindow
+4:0150 : CloseScreen
+
+4:0160 {
+OpenPointerEditor - open the editor's 320-pixel screen with colours
+0-3 and 17-19 of the Preferences, copy the current pointer image into
+BackupPrefs, open a window on it, draw page 3 and the grid, set the
+sliders for the selected pen (and remove them for the transparent
+pen) and frame the pen box. Errors end the program via Cleanup.
+}
+4:0160 = OpenPointerEditor
+4:017C : OpenScreen(&EditNewScreen)
+4:0194 : failed: alert ...
+4:019A : ... and clean up (BUG: then carries on)
+4:01BE : colours 0-3 from Prefs
+4:01EC : pointer colours 17-19 as colours 4-6
+4:020E : image: Prefs -> BackupPrefs (the undo copy)
+4:0236 : LoadRGB4(&screen->ViewPort, EditColors, 8)
+4:024A : box of the selected pen
+4:0256 : window 320 wide
+4:0262 : on the editor screen
+4:0268 : CUSTOMSCREEN
+4:028A : OpenWindow
+4:02C0 : NewWindow back to 640 wide ...
+4:02CC : ... on the Workbench
+4:02DC : topaz 9
+4:02F4 : SetFont
+4:034C : DrawPage(rp, 3)
+4:035C : sliders for the pen
+4:038A : RefreshGadgets
+4:0390 : transparent pen?
+4:03A6 : remove the red ...
+4:03BA : ... green ...
+4:03CE : ... and blue slider
+4:03E8 : frame the pen box
+
+4:03F6 {
+PointerGadget - handle a gadget message of the editor (switch on
+GadgetID - 80). Returns 1 Cancel, 2 OK, 0 otherwise.
+}
+4:03F6 = PointerGadget
+4:0462 = PointerGadget_Cases
+4:047E = PG_Cancel
+4:0484 = PG_SliderRed
+4:0496 = PG_SliderGreen
+4:04A8 = PG_SliderBlue
+4:04BA = PG_OK
+4:04C0 = PG_SelectPen
+4:0522 = PG_Grid
+4:0534 = PG_SetPoint
+4:070A = PG_Clear
+4:07F6 = PG_Restore
+4:08AA = PG_Transparent
+4:083C = PG_ResetColors
+4:0412 : the gadget
+4:0420 : its SpecialInfo
+4:0436 : GadgetID 80 ...
+4:0442 : ... to 93
+4:047E : Cancel
+4:0484 : red slider: DragMode 4
+4:0496 : green: DragMode 5
+4:04A8 : blue: DragMode 6
+4:04BA : OK
+4:04CA : select pen: un-frame the old box
+4:04D8 : coming from transparent: sliders back
+4:04E8 : EditPen = GadgetID - 85 (0-2)
+4:04F8 : its box
+4:050A : frame it
+4:0516 : sliders for this pen
+4:0522 : grid: DragMode 7 (paint)
+4:053C : Set Point: only on GADGETDOWN
+4:0544 : sliders still there?
+4:0552 : remove them while waiting
+4:05B0 : complement the message box
+4:05BC : wait for the next message
+4:05D4 : the GADGETUP of this gadget?
+4:05E0 : reply it ...
+4:0602 : ... and poll for the next one
+4:0622 : a click in the grid (gadget 88)?
+4:062C : mouse x
+4:0636 : mouse y
+4:0640 : inside the grid?
+4:0668 : remove the old hot spot mark
+4:067E : (x - 21) / 8 ...
+4:068A : ... XOffset = -column - 1
+4:06AA : YOffset = -row
+4:06B0 : mark the new hot spot
+4:06BC : reply the first message
+4:06F2 : remove the message box
+4:0700 : sliders back
+4:0712 : Clear: pen 0
+4:073C : clear the preview ...
+4:0754 : ... and the grid
+4:07E0 : image in Prefs = all transparent
+4:07EC : hot spot mark
+4:0810 : Restore: image from BackupPrefs
+4:081E : hot spot too
+4:0832 : redraw the grid
+4:086E : Reset colours: colours 17-19 of Prefs from the backup
+4:0882 : sliders
+4:089C : LoadRGB4
+4:08B4 : transparent: un-frame the old box
+4:08BA : EditPen = 3
+4:08BE : its box
+4:08D2 : frame it
+4:08E0 : no sliders for the transparent colour
+4:08F4 : ...
+4:0908 : ...
+
+4:0920 {
+SetPenSliders(pen) - set the editor's R/G/B sliders (ModifyProp) to
+the colour of sprite pen 0-2; nothing for the transparent pen.
+}
+4:0920 = SetPenSliders
+4:0A46 {
+SetPenColor(viewport, pen, r, g, b) - store the new colour of sprite
+pen 0-2 as colour 17-19 of Prefs and show it (SetRGB4 of colour
+pen + 4 on the editor screen).
+}
+4:0A46 = SetPenColor
+4:0AA8 {
+FramePenBox(box) - complement a frame around one of the pen boxes.
+}
+4:0AA8 = FramePenBox
+4:0BF4 {
+AddPenSliders - AddGadget the editor's blue, green and red sliders.
+}
+4:0BF4 = AddPenSliders
+4:0C40 {
+PlotPointer(x, y, pen) - set one pixel of the pointer: draw the 7x7
+grid cell and the dot in the actual-size preview, and keep the hot
+spot mark.
+}
+4:0C40 = PlotPointer
+4:0DBE {
+DrawPointerGrid - draw every pixel of the pointer image (BackupPrefs)
+(in Prefs) into the grid and the preview.
+}
+4:0DBE = DrawPointerGrid
+4:0E50 {
+SetPointerPixel(x, y, pen) - store a pixel in the sprite image in
+Prefs (two bit planes per line).
+}
+4:0E50 = SetPointerPixel
+4:0EF2 {
+ToggleHotSpot - complement the hot spot mark in the grid cell given
+by XOffset/YOffset (uses pen 7, ReadPixel, so that the mark shows on
+any colour).
+}
+4:0EF2 = ToggleHotSpot
+
+12:0000 {
+RemoveGadgets(first, last) - RemoveGadget the gadgets first..last
+from the window.
+}
+12:0000 = RemoveGadgets
+12:004A {
+AddGadgets(first, last) - AddGadget them back (at the end of the
+list).
+}
+12:004A = AddGadgets
+12:009C {
+TrackSlider - MOUSEMOVE handler, according to DragMode:
+  0-2  main page red/green/blue slider: set the colour of ColorBox
+  3    screen centring box: move the view (SetView)
+  4-6  pointer editor red/green/blue: set the pen colour
+  7    pointer grid: paint the pixel under the mouse with EditPen
+  8    printer threshold slider: show the new threshold
+The pot values are scaled to 0-15 by taking their top 4 bits.
+}
+12:009C = TrackSlider
+12:00E4 = TrackSlider_Cases
+12:00C8 : DragMode 0-8
+12:0102 : red = HorizPot >> 12
+12:0140 : SetColor(vp, ColorBox, r, g, b)
+12:015A : green = HorizPot >> 12
+12:0198 : SetColor
+12:01B2 : blue
+12:01F0 : SetColor
+12:021A : x offset from the horizontal pot ...
+12:023E : y offset from the vertical pot ...
+12:0268 : SetView(&Prefs, dx, dy, TRUE)
+12:0282 : editor red
+12:02C2 : SetPenColor
+12:02DC : editor green
+12:031C : SetPenColor
+12:0336 : editor blue
+12:0376 : SetPenColor
+12:0384 : paint: pen ...
+12:0394 : (transparent = 0)
+12:0398 : mouse x ...
+12:039E : ... and y in the window
+12:03A4 : inside the grid?
+12:03F0 : PlotPointer((x-21)/8, (y-15)/8, pen)
+12:0424 : SetPointerPixel
+12:0440 : threshold: pot -> value

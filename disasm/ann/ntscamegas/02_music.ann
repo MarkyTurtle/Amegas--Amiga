@@ -1,0 +1,233 @@
+# Music: cut-down Ultimate Soundtracker replay (Karsten Obarski).
+
+5DC52 {
+=====================================================================
+mt_init - initialise the Soundtracker replay.
+Sets the 15 sample start addresses (the samples follow the patterns
+in mt_module), zeroes the first long of every sample (so the
+one-shot "repeat" part of short samples plays silence), resets the
+song/pattern counters, reads the song length from the module and
+silences all four Paula channels.
+Called by InstallMusicIRQ.
+=====================================================================
+}
+5DC52 : sample 1 "popbass"
+5DC5C : sample 2 "synbrass"
+5DC66 : sample 3 "strings3"
+5DC70 : sample 4 "dangerous"
+5DC7A : sample 5 "jahrmarkt1"
+5DC84 : sample 6 "analogstring"
+5DC8E : sample 7 "detune"
+5DC98 : samples 8-11 are empty (length 0) ...
+5DCA2 : ... and get 2-byte dummy areas
+5DCC0 : sample 12 "electom"
+5DCCA : sample 13 "hihat2"
+5DCD4 : sample 14 "popsnare2"
+5DCDE : sample 15 "bassdrum1"
+5DCE8 : walk the 15 sample pointers
+5DCEE : byte offset into the table
+5DCF0 : a1 = sample start
+5DCF4 : zero its first 4 bytes (silent loop area)
+5DCF6 : next pointer
+5DCF8 : 15 x 4 bytes done?
+5DD00 : silence channel 0
+5DD08 : silence channel 1
+5DD10 : silence channel 2
+5DD18 : silence channel 3
+5DD20 : song position = 0
+5DD26 : position in pattern = 0
+5DD2C : tick counter = 0
+5DD32 : no channels to restart
+5DD38 : pattern offset = 0
+5DD3E : a0 -> module
+5DD44 : song length byte (module offset 470)
+5DD4C : restart/tempo byte (module offset 471, unused)
+5DD54 : a0 = custom chip base
+5DD5A : audio DMA off
+5DD60 : clear all ADKCON modulation bits
+5DD66 : audio DMA on (all channels idle)
+5DD6C : short delay so Paula sees the change
+5DD72 : (busy wait)
+5DD76 : 4 channels
+5DD78 : offset of AUD0LC from $DFF000
+5DD7E : AUDxLEN := 0
+5DD84 : AUDxLC := 0
+5DD8C : next channel ($10 apart)
+
+5DD98 {
+=====================================================================
+mt_music - Soundtracker replay, called once per frame from
+Level3IRQ_Music (copper interrupt at line 3).
+Speed is fixed at 6 ticks per row. On tick 0 a new row is read
+(mt_newrow). On the other ticks the only effect handled is an
+arpeggio, and only on voice 3, with no check of the effect number:
+any non-zero effect parameter on channel 3 is played as an arpeggio.
+=====================================================================
+}
+5DD98 : clear registers d0-d7/a1-a6
+5DDA2 : a0 = 0
+5DDA8 : next tick
+5DDB4 : 6 ticks per row
+5DDBE : tick 6 -> back to 0 ...
+5DDC4 : ... and play a new row
+5DDC8 : arpeggio: voice 3 only
+5DDCE : effect parameter zero?
+5DDD4 : yes: nothing to do
+5DDD8 : tick 1: add high nibble
+5DDE6 : tick 2: add low nibble
+5DDF4 : tick 3: base note
+5DE02 : tick 4: high nibble again
+5DE10 : tick 5: low nibble again
+5DE22 : d0 = parameter ...
+5DE28 : ... high nibble = semitones up
+5DE2E : d0 = parameter ...
+5DE34 : ... low nibble = semitones up
+5DE3C : d2 = the note's own period
+5DE44 : semitones -> word offset
+5DE48 : d1 = current period
+5DE4A : a0 -> period table
+5DE54 : d2 = period n semitones higher
+5DE58 : found the current note?
+5DE5A : yes: use d2
+5DE5E : no: next table entry (unbounded search)
+5DE64 : set channel 2's period
+5DE6E : new row: a0 -> module
+5DE76 : a3 = module+$C so that a3+n*30 -> sample n's length word
+5DE7E : a2 -> song position table (module+$1D8)
+5DE84 : a0 -> first pattern (module+$258)
+5DE8A : d0 = song position
+5DE90 : d1 = pattern number at that position
+5DE94 : 1024 bytes per pattern
+5DE98 : + offset of this row
+5DE9E : remember where the row is
+5DEA4 : no channels to restart yet
+5DEAA : channel 0 registers
+5DEB0 : voice 1 state
+5DEB6 : read note for voice 1
+5DEBA : channel 1
+5DECA : channel 2
+5DEDA : channel 3
+5DEEA : start DMA and advance the row
+
+5DEEE {
+mt_playvoice - read one 4-byte note and set up the voice.
+In:  a0 = patterns, d1 = byte offset of the note (advanced by 4),
+     a3 = sample info base, a5 = AUDx registers, a6 = voice state.
+Voice state: +0 note period.w, +2 sample/effect.b, +3 parameter.b,
++4 sample start.l, +8 length.w, +$A loop start.l, +$E loop length.w,
++$10 current period.w, +$12 volume.w, +$14 DMA bit.w.
+}
+5DEEE : copy the whole note into the voice
+5DEF2 : next note
+5DEF6 : sample/effect byte
+5DEFA : high nibble ...
+5DEFE : ... = sample number
+5DF00 : no sample -> only maybe a new period
+5DF0A : a1 = sample start table - 4 (samples count from 1)
+5DF10 : d4 = sample number
+5DF12 : *4 for the pointer table
+5DF16 : *30 for the sample info
+5DF1A : sample start
+5DF20 : sample length (words)
+5DF26 : sample volume
+5DF2C : repeat offset (bytes)
+5DF30 : no repeat offset?
+5DF38 : UST quirk: with a repeat offset the sample starts
+5DF3C : at the loop point ...
+5DF3E : ... sample start = loop start
+5DF42 : loop start
+5DF46 : length = loop length
+5DF4C : loop length
+5DF52 : AUDxVOL := volume
+5DF5C : no repeat offset:
+5DF60 : loop start = sample start
+5DF66 : loop length
+5DF6C : AUDxVOL := volume
+5DF72 : note period zero?
+5DF76 : yes: keep the old note playing
+5DF7A : current period := note period
+5DF7E : AUDxLC := sample start
+5DF84 : AUDxLEN := length
+5DF8A : AUDxPER := period
+5DF90 : stop this channel's DMA (restart below)
+5DF98 : and remember to restart it
+5DFA4 : wait for Paula to notice the DMA stop
+5DFAA : (busy wait)
+5DFAE : SET bit ...
+5DFB2 : ... plus the channels with new notes
+5DFB8 : restart their DMA
+5DFBE : voice 4: one-shot sample (loop length 1)?
+5DFCE : yes: after the first pass play the silent loop area
+5DFD6 : length 1 word
+5DFDE : voice 3
+5DFFE : voice 2
+5E01E : voice 1
+5E03E : next row (16 bytes per row)
+5E048 : end of the 64-row pattern?
+5E056 : yes: back to row 0 ...
+5E05C : ... of the next song position
+5E064 : d0 = song length
+5E06A : d1 = song position
+5E070 : past the end?
+5E076 : yes: restart the song
+
+632D8 {
+InstallMusicIRQ - start the music.
+Initialises the replay and hooks the level 3 autovector ($6C). The
+interrupt used is COPER: the game copper list writes INTREQ=$8010 at
+line 3, so mt_music runs once per frame. Saves the old vector each
+time it is called, so calling it twice without RemoveMusicIRQ
+(PlayerGameOver -> GameOver does this) loses the original vector.
+}
+632D8 : save all registers
+632DC : initialise the replay
+632E2 : remember the old level 3 handler
+632EC : install ours
+632F6 : INTENA: SET|INTEN|COPER
+632FE : restore registers
+
+63304 {
+RemoveMusicIRQ - stop the music and unhook the level 3 vector.
+}
+63308 : audio DMA off
+63310 : old level 3 handler back
+6331A : disable the COPER interrupt
+
+63328 {
+Level3IRQ_Music - level 3 interrupt handler.
+Only COPER (from the copper list) is acted on. It calls the replay
+and acknowledges the request.
+}
+63328 : save all registers
+6332C : which level 3 source?
+63332 : COPER?
+63336 : no: ignore
+63338 : play one tick
+6333E : acknowledge COPER
+63346 : restore registers
+6334A : return from interrupt
+6334C : voice 1 state (DMA bit 1 at +$14)
+63362 : voice 2 state (DMA bit 2)
+63378 : voice 3 state (DMA bit 4)
+6338E : voice 4 state (DMA bit 8)
+633A4 : byte offset of the current row in the pattern
+633A8 : current song position
+633AC : tick counter 0-5
+633B0 : offset of the current row from the first pattern
+
+633B4 {
+=====================================================================
+mt_module - embedded Ultimate Soundtracker module "amegas".
+15 samples, song length 53, 13 patterns. Layout: 20-byte title,
+15 x 30-byte sample infos, song length, restart byte, 128 positions,
+then 13 x 1024 bytes of patterns ($633B4+$258 .. $66A08).
+The replay's own tables follow, then the raw 8-bit samples.
+Also extracted as music/amegas.mod.
+=====================================================================
+}
+66A08 : mt_samplestarts-4 (sample numbers start at 1)
+66A0C : 15 sample start addresses (filled by mt_init)
+66A4C : song length (low byte loaded from the module)
+66A4E : restart byte (loaded, never used)
+66A50 : DMA bits of channels to restart this row
+66A52 : period table C-1 .. B-3 (for the arpeggio)

@@ -1,0 +1,571 @@
+# Display - display.c (hunks 2, 3 and 4).
+
+2:0000 {
+=====================================================================
+main(argc, argv)
+
+CLI:       Display ilbmfile [seconds]
+Workbench: click Display's icon, then shift-double-click a picture
+           (the picture arrives as the second WBArg).
+1. Decide where the file name comes from; print the usage text and
+   quit when there is none (or the argument starts with '?').
+2. Open graphics and intuition, open the file and read it with
+   ReadPicture. While the BODY chunk is read, the reader calls
+   OpenPicScreen, which opens a screen + backdrop window of the
+   picture's size and returns the bitmap to decode into.
+3. DisplayPic copies the picture into the screen (when it had to go
+   into a separate bitmap) and loads its colours.
+4. Replace the mouse pointer by a single dot, create the colour
+   cycling task, then wait for window messages and for the timer
+   signal from the cycling task.
+BUGS: DisplayPic always returns 0, so the "Can't open screen or
+window" test can never fire - a failed OpenPicScreen is reported as
+"Not an IFF ILBM" instead (the reader returns CLIENT_ERROR). The
+seconds argument is converted to frames by multiplying by 60, so on a
+PAL machine the picture stays 20% longer than asked.
+=====================================================================
+}
+2:0000 = main
+2:0004 : result of ReadPicture, preset to DOS_ERROR
+2:000A : argc == 0 means started from Workbench
+2:0016 : FromWB = (argc == 0)
+2:001C : not timed (yet)
+2:0022 : CLI with at least one argument?
+2:002C : argv
+2:0030 : argv[1]
+2:0034 : first character
+2:0036 : '?' asks for the usage text
+2:003C : file name = argv[1]
+2:0040 : a time given as well?
+2:004A : TimedMode = 1
+2:0052 : argv[2] ...
+2:0056 : ... atoi() = seconds
+2:005E : x 60 ...
+2:0060 : ... (LongMul)
+2:0066 : TimerFrames = seconds * 60 (vertical blanks)
+2:006E : started from Workbench?
+2:0074 : WBenchMsg
+2:007A : sm_NumArgs > 1 (a picture was shift-clicked)?
+2:0084 : sm_ArgList ...
+2:0088 : ... second WBArg = the picture
+2:008A : file name = wa_Name
+2:0090 : wa_Lock (its directory)
+2:0092 : remember it
+2:009E : CurrentDir(picture's directory)
+2:00A6 : remember the old current directory
+2:00AE : no picture: print the usage text ...
+2:00B2 : ... and quit (Fatal with a blank message)
+2:00BE : any version
+2:00CE : GfxBase = result
+2:00D8 : failed
+2:00F4 : IntuitionBase = result
+2:00FE : failed
+2:010A : MODE_OLDFILE
+2:0110 : file name
+2:011C : file handle = result
+2:0124 : failed
+2:0130 : &ILBMFrame
+2:0136 : file
+2:013A : ReadPicture(file, &ILBMFrame)
+2:0146 : keep the IFF result
+2:014A : close the file
+2:0152 : IFF_DONE (-2) = picture read completely?
+2:015C : anything else
+2:016E : copy it into the screen, load the colours
+2:0174 : (always 0)
+2:017A : never true (see BUGS)
+2:018A : MEMF_CHIP | MEMF_CLEAR
+2:0190 : 12 bytes: one-line sprite
+2:019C : PointerData = result
+2:01A6 : got it?
+2:01A8 : one pixel at the left of the only line
+2:01AE : xoffset 0, yoffset 0
+2:01B4 : width 16
+2:01B8 : height 1
+2:01C8 : SetPointer: the pointer is a single dot
+2:01D2 : FindTask(NULL) ...
+2:01DC : ... = MainTask (the cycler signals it)
+2:01E2 : any free signal
+2:01EE : TimerSig = result
+2:01F4 : -1 = none free?
+2:0204 : TimerSigMask = 1 << TimerSig
+2:0214 : &ViewPort
+2:021A : &ILBMFrame
+2:0220 : set up the cycle ranges
+2:0226 : 4000 bytes of stack
+2:022C : task code = CycleTask
+2:0230 : priority 0
+2:0232 : task name "v2cyTask"
+2:0238 : CreateTask
+2:0242 : CycleTaskPtr = result
+2:024A : failed
+2:0258 : CyclingOn = 1
+2:0262 : TitleShown = 0
+2:0268 : Done = 0
+2:026E : Window ...
+2:0274 : ... ->UserPort
+2:027A : mp_SigBit
+2:0282 : WinSigMask = 1 << mp_SigBit
+2:0292 : TimerSigMask again
+2:0298 = MainLoop
+2:0298 : until Done
+2:02A0 : wait for a window message ...
+2:02A6 : ... or the timer signal
+2:02B6 : WaitResult = signals received
+2:02BC : window signal?
+2:02C6 : handle the messages
+2:02D0 : timer signal?
+2:02DA : yes: Done
+2:02E4 : close everything
+2:02EA : (back to _start, which exits)
+
+2:02EC {
+InitCycling(frame, viewport) - stop the cycler and prepare its tables
+from the picture: copy the colour map to CycleColors, then for every
+CRNG range set CycleRate (0 for inactive ranges) and clear the step
+counter. A range with rate 36 is treated as switched off (its rate and
+active flag are cleared in the frame).
+Range record (8 bytes, from CRNG): +2 rate.w (16384 = one step per
+frame), +4 flags.w (bit 0 active, bit 1 reverse), +6 low.b, +7 high.b.
+}
+2:02EC = InitCycling
+2:02F2 : CyclingOn = 0
+2:02F8 : KillCycler = 0
+2:0302 : frame + $6E = the CRNG ranges
+2:0306 : CycleRanges = frame + $6E
+2:030C : CycleViewPort = viewport
+2:031A : frame->nColorRegs
+2:031E : CycleNColors = nColorRegs
+2:0326 : frame->nCycleRanges
+2:032A : CycleNRanges = nCycleRanges
+2:0330 : i = 0
+2:0334 = InitCycling_Colors
+2:0338 : i < nColorRegs?
+2:0354 : CycleColors[i] = frame->colorMap[i]
+2:035C : i = 0
+2:0360 = InitCycling_Ranges
+2:0364 : i < nCycleRanges?
+2:0378 : range rate
+2:037C : 36?
+2:0382 : yes: rate 0 ...
+2:038A : ... and not active
+2:03A4 : active?
+2:03AA : and a rate?
+2:03D2 : CycleRate[i] = rate
+2:03E4 : CycleRate[i] = 0 (never steps)
+2:03F4 : CycleCount[i] = 0
+
+2:0402 {
+CycleTask - body of the colour cycling task ("v2cyTask"), started by
+CreateTask. Once per frame (WaitTOF) every active range adds its rate
+to its counter; each time the counter passes 16384 the colours of
+that range rotate by one place (forward: the top colour moves to the
+bottom, reverse: the bottom colour moves to the top). If any range
+moved, the new colours are loaded with LoadRGB4. In timed mode it
+also counts TimerFrames down and signals the main task at zero.
+To stop it, the main task sets KillCycler and spins until the task
+clears it; the task then loops forever until DeleteTask removes it.
+}
+2:0402 = CycleTask
+2:0406 = CycleTask_Frame
+2:0406 : asked to stop?
+2:0410 : wait for the vertical blank
+2:0416 : cycling switched on?
+2:0420 : changed = 0
+2:0424 : i = 0
+2:0428 = CycleTask_Range
+2:042C : i < CycleNRanges?
+2:0440 : CycleRate[i] == 0?
+2:0458 : CycleCount[i] += CycleRate[i]
+2:0462 : reached 16384?
+2:046C : changed = 1
+2:047A : CycleCount[i] -= 16384
+2:048E : low
+2:0492 : high
+2:0498 : flags
+2:04A0 : reverse?
+2:04B4 : save colour[low] ...
+2:04CC : j = low + 1
+2:04D0 = CycleTask_Rev
+2:04DA : up to high:
+2:04F6 : colour[j-1] = colour[j]
+2:0512 : colour[high] = saved colour[low]
+2:0518 = CycleTask_Fwd
+2:052C : save colour[high] ...
+2:053E : j = high - 1
+2:0542 = CycleTask_FwdLoop
+2:054C : down to low:
+2:0568 : colour[j+1] = colour[j]
+2:0584 : colour[low] = saved colour[high]
+2:0588 : next range
+2:0590 : anything changed?
+2:05A8 : LoadRGB4(viewport, CycleColors, nColorRegs)
+2:05B2 : timed mode?
+2:05BC : TimerFrames - 1 ...
+2:05CA : ... reached 0?
+2:05DC : Signal(MainTask, TimerSigMask): time is up
+2:05E8 : acknowledge the stop request ...
+2:05EE = CycleTask_Halt
+2:05EE : ... and wait here to be removed
+
+2:05F0 {
+HandleIDCMP - empty the window's message port.
+  MOUSEBUTTONS SELECTDOWN at x < 10, y < 10   -> Done (quit)
+  SELECTDOWN elsewhere, title bar hidden      -> show it and the
+                                                 normal pointer
+  SELECTDOWN below line 10, title bar shown   -> hide it, dot pointer
+  VANILLAKEY TAB                              -> cycling off (the
+                                original colours come back) or on
+}
+2:05F0 = HandleIDCMP
+2:05F6 : window->UserPort
+2:05FA : GetMsg
+2:0602 : IntuiMsg = result
+2:060A : none left: return
+2:0610 : MsgClass = msg->Class
+2:061A : MsgCode = msg->Code
+2:0624 : MouseX = msg->MouseX
+2:062C : MouseY = msg->MouseY
+2:0636 : ReplyMsg(msg)
+2:0644 : VANILLAKEY?
+2:064E : MOUSEBUTTONS?
+2:0656 : SELECTDOWN?
+2:0668 : x < 10 ...
+2:0674 : ... and y < 10?
+2:067A : top left corner: Done
+2:0686 : SELECTDOWN ...
+2:0698 : ... y > 10 ...
+2:06A4 : ... or x > 10
+2:06AA : title hidden?
+2:06B4 : TitleShown = 1
+2:06C6 : ShowTitle(screen, TRUE)
+2:06D4 : ClearPointer: normal pointer
+2:06E0 : SELECTDOWN ...
+2:06EE : ... y > 10 ...
+2:06FC : ... and title shown?
+2:0708 : TitleShown = 0
+2:0716 : ShowTitle(screen, FALSE)
+2:0738 : SetPointer: dot pointer again
+2:0746 : TAB?
+2:0754 : cycling on?
+2:075C : yes: switch it off
+2:0762 : wait for the next frame ...
+2:076E : ... and the bottom of the viewport
+2:0776 : 32 colours
+2:077A : the picture's original colours
+2:0786 : LoadRGB4
+2:0794 : no: re-initialise the ranges ...
+2:07A6 : ... and switch cycling on
+
+2:07B4 {
+Usage - print the title and usage lines. From Workbench a console
+window is opened first (if that fails nothing is printed).
+}
+2:07B4 = Usage
+2:07B4 : from Workbench ...
+2:07BC : ... and no console yet?
+2:07CA : OpenStdio("CON:0/40/640/140/")
+2:07D0 : HaveConsole
+2:07DE : no console: give up
+2:07E8 : ">>> Display <<< v1 C. Scheppner CBM 03/87"
+2:080C : CLI or Workbench?
+2:0814 : "Usage: Display ilbmfile [time]"
+2:083A : "Usage: Click this icon, SHIFT and DoubleClick on pic"
+2:085E : "Click toggles bar, Tab toggles cycling, Close upper left"
+
+2:0884 {
+Fatal(msg) - print msg (if not empty), clean up and exit.
+From Workbench the message goes to a console window, followed by
+"PRESS RETURN TO EXIT" and a wait for the RETURN key.
+BUG: _exit is called without an argument, so the program's return
+code is whatever lies on the stack (the saved frame pointer).
+}
+2:0884 = Fatal
+2:088C : empty message?
+2:0892 : from Workbench ...
+2:089A : ... without a console?
+2:08A8 : open one
+2:08B4 : from Workbench and still no console:
+2:08BC : skip the output
+2:08DA : write msg ...
+2:08F4 : ... and a newline
+2:08FE : console window?
+2:0916 : "PRESS RETURN TO EXIT"
+2:0920 = Fatal_WaitReturn
+2:0920 : getchar()
+2:0926 : until RETURN
+2:092E : close everything
+2:0938 : close the console
+2:093C : _exit(garbage)
+
+2:0946 {
+Cleanup - stop and delete the cycling task, free the timer signal,
+reply any waiting messages and close the window, the screen and the
+libraries, free the pointer sprite and return to the original
+directory.
+}
+2:0946 = Cleanup
+2:0946 : cycling task running?
+2:094E : CyclingOn = 0
+2:0954 : KillCycler = 1
+2:095C = Cleanup_WaitCycler
+2:095C : spin until the task acknowledges
+2:096A : DeleteTask
+2:0978 : TimerSig allocated?
+2:0982 : FreeSignal
+2:098A : window open?
+2:0992 = Cleanup_Msgs
+2:099C : GetMsg
+2:09B0 : ReplyMsg
+2:09C0 : CloseWindow
+2:09C8 : screen open?
+2:09D6 : CloseScreen
+2:09DE : pointer sprite?
+2:09F0 : FreeMem
+2:0A06 : CloseLibrary(IntuitionBase)
+2:0A1C : CloseLibrary(GfxBase)
+2:0A24 : old directory ...
+2:0A30 : ... differs from the current one?
+2:0A36 : CurrentDir(old directory)
+
+2:0A40 {
+strlen(s) - length of a 0-terminated string.
+}
+2:0A40 = strlen
+
+2:0A62 {
+OpenPicScreen(frame) - called by the ILBM reader when it reaches the
+BODY. Opens a custom screen of the BMHD page size and min(planes, 6)
+planes with an all-black palette, and a borderless backdrop window on
+it. ViewModes come from the CAMG chunk, or else HIRES when the page
+is wider than 320 and LACE when it is taller than 256. HAM pictures
+have HAM switched off until DisplayPic has loaded the colours.
+Returns the bitmap the BODY should be decoded into: the screen's own
+bitmap when the picture is exactly the page size, otherwise TempBitMap
+(planes allocated in chip memory, picture size). Returns 0 on failure.
+}
+2:0A62 = OpenPicScreen
+2:0A6A : picture width (BMHD w)
+2:0A70 : picture height (BMHD h)
+2:0A76 : page width
+2:0A7C : page height
+2:0A84 : planes
+2:0A88 : at most 6
+2:0A92 : NewScreen.Width = page width
+2:0A9A : NewScreen.Height = page height
+2:0AA2 : NewScreen.Depth
+2:0AB0 : CAMG chunk found?
+2:0AB6 : its view modes
+2:0ABA : NewScreen.ViewModes = CAMG
+2:0AC6 : page wider than 320?
+2:0AD0 : no: lores
+2:0AD8 : yes: HIRES
+2:0AE4 : taller than 256?
+2:0AF4 : LACE
+2:0B04 : OpenScreen
+2:0B0C : Screen = result
+2:0B16 : failed: return 0
+2:0B22 : a0 = &screen->ViewPort
+2:0B26 : ViewPort = &screen->ViewPort
+2:0B32 : nColorRegs
+2:0B38 : black palette
+2:0B40 : LoadRGB4: everything black while loading
+2:0B4E : HAM picture?
+2:0B5E : HAM off for now
+2:0B64 : NewWindow.Width = page width
+2:0B6C : NewWindow.Height = page height
+2:0B74 : NewWindow.Screen
+2:0B84 : OpenWindow
+2:0B8C : Window = result
+2:0B94 : failed:
+2:0B9C : close the screen
+2:0BBA : hide the title bar
+2:0BC6 : picture width == page width ...
+2:0BD0 : ... and height == page height?
+2:0BDC : decode straight into screen->RastPort.BitMap
+2:0C00 : InitBitMap(&TempBitMap, depth, width, height)
+2:0C14 : bytes per row = ((width + 15) >> 4) * 2
+2:0C24 : x rows (ULongMul) = plane size
+2:0C32 : x depth (LongMul)
+2:0C3A : MEMF_CHIP
+2:0C3E : AllocMem(all planes in one block)
+2:0C46 : TempBitMap.Planes[0] = result
+2:0C4E : failed
+2:0C50 : the other planes follow in the same block
+2:0C80 : Planes[i] = Planes[0] + i * plane size
+2:0C88 : decode into TempBitMap
+2:0C92 : no memory: close the window ...
+2:0CAC : ... and the screen, return 0
+
+2:0CCA {
+DisplayPic(frame) - when the picture was decoded into TempBitMap,
+copy the part that fits (min of the widths and heights) plane by plane
+into the screen's bitmap and free TempBitMap. Then load the picture's
+colours and switch HAM back on if needed. Always returns 0.
+}
+2:0CCA = DisplayPic
+2:0CD2 : TempBitMap used?
+2:0CDC : src = &TempBitMap
+2:0CEA : dst = screen->RastPort.BitMap
+2:0CF4 : rows = min(src->Rows, dst->Rows)
+2:0D16 : bytes = min(src->BytesPerRow, dst->BytesPerRow)
+2:0D3A = DisplayPic_Plane
+2:0D40 : for every plane of the screen
+2:0D68 = DisplayPic_Row
+2:0D6C : for every row
+2:0D90 : row * src->BytesPerRow
+2:0D98 : src row address
+2:0DB2 : row * dst->BytesPerRow
+2:0DBA : dst row address
+2:0DC8 = DisplayPic_Byte
+2:0DDA : copy the bytes of the row
+2:0DFA : BytesPerRow * Rows ...
+2:0E10 : ... * Depth
+2:0E1E : FreeMem(TempBitMap planes)
+2:0E30 : ViewPort
+2:0E3A : frame->colorMap
+2:0E44 : frame->nColorRegs
+2:0E4E : LoadRGB4: the real colours
+2:0E5C : HAM picture?
+2:0E6E : HAM back on
+
+2:0E7C {
+SetHAM(screen, on) - set or clear HAM (bit 11) in the View and in the
+screen's ViewPort, then rebuild the display.
+}
+2:0E7C = SetHAM
+2:0E84 : &screen->ViewPort
+2:0E8C : ViewAddress()
+2:0E96 : Forbid
+2:0E9C : on?
+2:0EAA : View->Modes |= HAM
+2:0EBA : ViewPort->Modes |= HAM
+2:0ECC : View->Modes &= ~HAM
+2:0EDC : ViewPort->Modes &= ~HAM
+2:0EE8 : MakeScreen
+2:0EF0 : RethinkDisplay
+2:0EF6 : Permit
+
+2:0F00 {
+OpenStdio(name) - open a console window (MODE_NEWFILE) and make it
+stdin, stdout and stderr, and the process's console (pr_ConsoleTask,
+pr_CIS, pr_COS). Returns 1 on success (or if already open), 0 if not.
+}
+2:0F00 = OpenStdio
+2:0F04 : already open?
+2:0F12 : MODE_NEWFILE
+2:0F24 : handle = result
+2:0F2C : failed
+2:0F36 : stdin = stdout = stderr = handle
+2:0F48 : handle BPTR -> address
+2:0F50 : FindTask(NULL)
+2:0F5E : pr_ConsoleTask = fh_Type (the console's port)
+2:0F64 : pr_CIS
+2:0F6C : pr_COS
+
+2:0F7A {
+CloseStdio - close the console window again and clear the stdio
+handles and the process's console fields.
+}
+2:0F7A = CloseStdio
+2:0F7E : console open?
+2:0F9A : Close
+2:0FA4 : stdin = stdout = stderr = -1
+2:0FC4 : FindTask(NULL)
+2:0FD0 : pr_ConsoleTask = 0
+2:0FD4 : pr_CIS = 0
+2:0FD8 : pr_COS = 0
+2:0FDC : HaveConsole = 0
+
+# ---- hunk 3: initialised data -------------------------------------
+3:0000 = ConName
+3:0012 = HaveConsole
+3:0014 = TitleText
+3:0045 = UsageCLI
+3:0066 = UsageWB
+3:009D = HelpText
+3:00D7 = TopazName
+3:00E2 = TopazAttr
+3:00EA = ScreenTitle
+3:010E = PicNewScreen
+3:0112 = NS_Width
+3:0114 = NS_Height
+3:0116 = NS_Depth
+3:011A = NS_ViewModes
+3:012E = PicNewWindow
+3:0132 = NW_Width
+3:0134 = NW_Height
+3:014C = NW_Screen
+3:015E = BlackColors
+3:019E = CycleTaskName
+3:01A8 = CycleTaskNamePtr
+3:01AC = TimerSig
+3:01B0 = BlankMsg
+3:01B2 = GfxName
+3:01C3 = ErrNoGfx
+3:01D7 = IntName
+3:01E9 = ErrNoInt
+3:01FE = ErrNoFile
+3:0215 = ErrNotILBM
+3:0225 = ErrNoScreen
+3:0241 = ErrNoSig
+3:0256 = ErrNoTask
+3:0270 = NewLine
+3:0272 = PressReturn
+3:0012 : 1 while a console window is open
+3:00E2 : TextAttr: topaz 8, FPF_ROMFONT
+3:010E : NewScreen: LeftEdge 0, TopEdge 0
+3:0116 : Depth, DetailPen 1, BlockPen 0
+3:011A : ViewModes, Type CUSTOMSCREEN
+3:012E : NewWindow: LeftEdge 0, TopEdge 0
+3:0134 : Height, pens -1, IDCMP VANILLAKEY|MOUSEBUTTONS, flags BACKDROP|BORDERLESS|ACTIVATE
+3:014C : Screen, BitMap 0, size limits 0, Type CUSTOMSCREEN
+3:015E : 32 black colours, loaded while the picture is decoded
+3:01AC : -1 = not allocated
+3:01B0 : " " - Fatal message after the usage text
+
+# ---- hunk 4: uninitialised data -----------------------------------
+4:0008 = IntuiMsg
+4:000C = Screen
+4:0010 = Window
+4:0018 = ViewPort
+4:001C = TempBitMap
+4:001E = TempBitMap_Rows
+4:0021 = TempBitMap_Depth
+4:0024 = TempBitMap_Planes
+4:0044 = FromWB
+4:0046 = OldDir
+4:004A = PicDirLock
+4:0052 = DisplayResult
+4:0058 = TitleShown
+4:005A = Done
+4:005C = WaitResult
+4:0060 = WinSigMask
+4:0064 = MsgClass
+4:0068 = MsgCode
+4:0070 = MouseX
+4:0072 = MouseY
+4:0074 = PointerData
+4:0078 = ILBMFrame
+4:009E = FrameColorMap
+4:0126 = CycleTaskPtr
+4:012A = CycleRanges
+4:012E = CycleViewPort
+4:0132 = CycleNColors
+4:0136 = CycleNRanges
+4:013A = CycleColors
+4:017A = CycleCount
+4:019A = CycleRate
+4:01BA = CyclingOn
+4:01BC = KillCycler
+4:01BE = MainTask
+4:01C2 = TimedMode
+4:01C4 = TimerSigMask
+4:01C8 = TimerFrames
+4:001C : struct BitMap: BytesPerRow
+4:0024 : Planes[8]
+4:0078 : ILBMFrame: 4 client procs, foundBMHD.b, nColorRegs.b, BMHD
+4:009E : colorMap[32] (frame + $26), then foundCAMG, CAMG modes, nCycleRanges, ranges[8]
+4:013A : working copy of the colours that the cycler rotates
+4:017A : per range: step counter (16384 = one step)
+4:019A : per range: rate added every frame

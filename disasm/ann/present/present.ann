@@ -1,0 +1,549 @@
+# present - stand-alone tile-map scroller (not run by the startup-sequence).
+format 0:0710 0:0840 copper
+format 0:0928 0:0948 l
+
+0:0000 {
+=====================================================================
+ present - a small hardware-banging map viewer from the Amegas disk.
+ It is not started by s/startup-sequence; it looks like a developer's
+ tool for previewing a vertically scrolling tile map.
+
+ Loads two files from the current directory:
+   "Matrix-am"  IFF ILBM 320x256, 32 colours: a sheet of 16x16 tiles
+                (20 per row). It is on the disk as "matrix-am".
+   "amegaspal"  the map: rows of 20 tile numbers; $FF in the first
+                byte of a row slows the scroll down, $FD ends it.
+                This file is NOT on the disk, so the map is empty.
+ Two 320 x 544 five-plane screens are allocated: A is displayed and
+ scrolled, B holds the unpacked tile sheet. The level 3 interrupt
+ vector is hooked: on each vertical blank the screen scrolls by
+ changing the bitplane pointers, and when 16 new lines are needed the
+ main loop draws the next map row into A (twice, so the picture wraps
+ seamlessly). The left mouse button quits.
+ NOTE: on exit copper DMA is switched off and the system copper list
+ is not restarted, so the display stays dead.
+=====================================================================
+}
+0:0000 = Entry
+0:0000 : entry point: jump to Main
+0:0006 = AllocScreen
+0:0006 {
+AllocScreen - a5 = screen record: allocate it, build and start its
+copper list. Screen record: -4 copper list.l, +0 5 plane pointers.
+}
+0:0006 : remember the current screen record
+0:000C : allocate copper list and planes
+0:0010 : build the copper list and start it
+0:0016 = ShowScreen
+0:0016 {
+ShowScreen - a5 = screen record: rebuild its copper list and start it.
+}
+0:0016 : remember the current screen record
+0:001C : build and start the copper list
+0:0022 = FreeScreen
+0:0022 {
+FreeScreen - a5 = screen record: free copper list and planes.
+}
+0:0022 : remember the current screen record
+0:0028 : free it
+0:002E = AllocScreenMem
+0:002E {
+AllocScreenMem - $400 bytes of copper list and 5 planes of $5500
+bytes (40 bytes x 544 lines: twice the visible height, for wrapping).
+}
+0:002E : a5 = screen record
+0:0034 : MEMF_CHIP|MEMF_CLEAR
+0:003A : $400 bytes
+0:0046 : AllocMem
+0:004A : copper list pointer before the record
+0:004E : 5 planes
+0:0050 : dbeq count
+0:0052 : $5500 bytes
+0:0058 : MEMF_CHIP|MEMF_CLEAR
+0:005E : AllocMem
+0:0062 : store the plane pointer
+0:0064 : until one fails (dbeq stops on NULL)
+0:006A = FreeScreenMem
+0:006A : a5 = screen record
+0:0070 : copper list
+0:0074 : $400 bytes
+0:0080 : FreeMem
+0:0084 : 5 planes
+0:0086 : dbra count
+0:0088 : $5500 bytes
+0:008E : plane
+0:0090 : FreeMem
+0:0094 : next plane
+0:009A = BuildCopper
+0:009A {
+BuildCopper - fill the template copper list (bitplane pointers,
+32 colours, sprite pointers) and copy it into the screen's copper
+buffer, then start it.
+}
+0:009A : bitplane pointers into the template
+0:009E : colours into the template
+0:00A2 : sprite pointers into the template
+0:00A6 : a5 = screen record
+0:00AC : a0 -> copper buffer
+0:00B0 : a1 -> template
+0:00B6 : end marker
+0:00BC : copy a long
+0:00C0 : end of the list?
+0:00C2 : no
+0:00C6 : COP1LC = the new list
+0:00D0 = RestoreSystemCopper
+0:00D0 {
+RestoreSystemCopper - (unused) restart the OS copper list, finding
+GfxBase through the VERTB server list (same trick as the game).
+}
+0:00D0 : a0 = ExecBase
+0:00D6 : IntVects[VERTB].iv_Data = server list
+0:00DA : first server (graphics.library)
+0:00DC : is_Data = GfxBase
+0:00E0 : COP1LC = gb_copinit
+0:00EA = SetCopBitplanes
+0:00EA : a0 -> screen record (plane pointers)
+0:00F0 : a1 -> BPL1PTH move
+0:00F6 : 10 words
+0:00FC : word -> MOVE value
+0:0100 : next MOVE
+0:0106 : loop
+0:010C = SetCopColours
+0:010C : a0 -> palette
+0:0112 : a1 -> COLOR00 move
+0:0118 : 32 colours
+0:011E : copy
+0:0122 = SetCopSprites
+0:0122 : a0 -> sprite pointer values ($3F0: low memory used as an empty sprite)
+0:0128 : a1 -> SPR0PTH move
+0:012E : 16 words
+0:0134 : copy
+0:0138 = SetSpritePos
+0:0138 {
+SetSpritePos - (unused) like the game's version, with a different
+display origin (Y + $27, X + $7D).
+}
+0:0138 : Y -> screen line
+0:013C : end line
+0:013E : end line << 8 ...
+0:0140 : ... bit 8 into the carry
+0:0142 : no EV8
+0:0146 : EV8
+0:014A : start line << 8
+0:014C : bit 8 into the carry
+0:014E : no SV8
+0:0152 : SV8
+0:0156 : X -> display position
+0:015A : / 2
+0:015C : even
+0:0160 : SH0
+0:0164 : combine
+0:0166 : SPRxPOS
+0:0168 : SPRxCTL
+0:016E = InstallInterrupt
+0:016E : remember the level 3 vector
+0:0178 : install our handler
+0:0184 = Level3Handler
+0:0184 {
+Level3Handler - level 3 autovector. Scrolls on VERTB, then passes
+every source on to exec's own handlers (IntVects BLIT/VERTB/COPER),
+returning through ExitIntr like exec's dispatcher does.
+}
+0:0184 : same registers as exec's interrupt entry
+0:0188 : a0 = custom chips
+0:018E : a6 = ExecBase
+0:0194 : enabled interrupts
+0:0198 : master enable on?
+0:019C : no
+0:01A0 : & requested
+0:01A4 : BLIT?
+0:01A8 : no
+0:01AC : exec's BLIT handler: a1 = data, a5 = code
+0:01B2 : return through ExitIntr
+0:01B6 : call it
+0:01B8 : VERTB?
+0:01BC : no
+0:01C0 : scroll
+0:01C4 : exec's VERTB handler
+0:01CA : return through ExitIntr
+0:01CE : call it
+0:01D0 : COPER?
+0:01D4 : no
+0:01D8 : exec's COPER handler
+0:01DE : return through ExitIntr
+0:01E2 : call it
+0:01E4 : nothing for us
+0:01E8 : return
+0:01EA = InitScroll
+0:01EA {
+InitScroll - copy screen A's record (copper + 5 planes) to the scroll
+record and set the scroll state: 288 lines to go before wrapping, a
+new map row every 16 lines, 1 line per step, 1 frame per step.
+}
+0:01EA : a3 -> screen A record (from the copper pointer)
+0:01F0 : a4 -> scroll record
+0:01F6 : copper
+0:01F8 : plane 1
+0:01FA : plane 2
+0:01FC : plane 3
+0:01FE : plane 4
+0:0200 : plane 5
+0:0202 : lines before wrapping
+0:020C : lines until the next map row
+0:0216 : lines per step
+0:0220 : frames per step
+0:0228 : frame counter
+0:0232 = ScrollStep
+0:0232 {
+ScrollStep - called on every vertical blank. Every N frames the view
+moves down by "speed" lines (bitplane pointers += speed * 40). After
+288 lines the pointers jump back by 288 lines (the picture is drawn
+twice, so the jump is invisible). Every 16 lines it flags the main
+loop to draw the next map row.
+}
+0:0232 : save all registers
+0:0236 : frame counter
+0:023C : not yet
+0:0240 : reload
+0:024A : d1 = lines per step
+0:0250 : lines before wrapping
+0:0256 : not yet
+0:025A : wrap: all plane pointers ...
+0:0260 : ... back 288 lines
+0:0270 : 288 more lines
+0:027A : lines until the next map row
+0:0280 : not yet
+0:0284 : ask for a new map row
+0:028C : 16 more lines
+0:0296 : a4 -> plane pointers
+0:029C : speed ...
+0:029E : ... * 40 bytes
+0:02A2 : scroll every plane
+0:02AC : a5 -> scroll record
+0:02B2 : new copper list
+0:02B6 : restore registers
+0:02BC = UnpackTiles
+0:02BC {
+UnpackTiles - decompress the tile sheet's ILBM BODY (ByteRun1, offset
+$148 hard-coded) into screen B: 241 rows of 40 bytes per plane.
+}
+0:02BC : a5 -> IFF in memory
+0:02C2 : BODY data
+0:02C8 : a0 = current screen record (B)
+0:02CE : a1 -> working pointers
+0:02D4 : 5 planes
+0:02D6 : copy the plane pointers
+0:02E0 : 40 bytes per row
+0:02E8 : 241 rows
+0:02EC : 5 planes per row
+0:02F0 : a0 -> working pointers
+0:02F6 : a1 = plane row
+0:02F8 : unpack one row
+0:02FC : next row of this plane
+0:0302 : next plane
+0:0306 : next row
+0:030C = UnpackRow
+0:030C {
+UnpackRow - ByteRun1 decoder for one row (same as the game's).
+}
+0:030E : bytes still to produce
+0:0314 : row complete?
+0:031C : control byte
+0:031E : negative: run
+0:0320 : copy a literal byte ...
+0:0324 : ... n+1 times
+0:0328 : next control byte
+0:032C : -128: no-op
+0:0334 : run length
+0:0336 : byte to repeat
+0:0338 : write it ...
+0:033C : ... -n+1 times
+0:0340 : next control byte
+0:0344 = LoadPalette
+0:0344 : a5 -> palette
+0:034A : a0 -> IFF in memory
+0:0350 : CMAP data (offset hard-coded)
+0:0356 : 32 colours
+0:0360 : red ...
+0:0362 : ... bits 11-8
+0:0364 : green
+0:0366 : blue ...
+0:0368 : ... top 4 bits
+0:036A : $0RGB
+0:036C : store
+0:0374 = LoadFile
+0:0374 {
+LoadFile - d1 = name, d2 = buffer, d3 = length. Opens dos.library
+(every time, never closed), reads the file and closes it.
+Returns the (closed) file handle, 0 if the file wasn't found.
+}
+0:0374 : save d2/d3
+0:0378 : save the name
+0:037A : a6 = ExecBase
+0:0380 : "dos.library"
+0:0386 : any version
+0:038C : DOSBase
+0:0392 : name
+0:0394 : a6 = DOSBase
+0:039A : MODE_OLDFILE
+0:03A0 : Open
+0:03A4 : handle
+0:03AA : restore d2/d3 (buffer, length)
+0:03AE : handle
+0:03B4 : opened?
+0:03B6 : no
+0:03BA : Read
+0:03BE : handle
+0:03C4 : Close
+0:03C8 : return the handle
+0:03D0 = SaveFile
+0:03D0 {
+SaveFile - (unused) d1 = name, d2 = buffer, d3 = length.
+}
+0:03D0 : save d2/d3
+0:03D4 : a6 = DOSBase
+0:03DA : MODE_NEWFILE
+0:03E0 : Open (not checked)
+0:03E4 : handle
+0:03EA : restore d2/d3
+0:03EE : handle
+0:03F4 : Write
+0:03F8 : handle
+0:03FE : Close
+0:0404 : handle used by LoadFile
+0:0408 : handle used by SaveFile
+0:041C = AllocBuffers
+0:041C : $9C40 bytes for the tile sheet IFF
+0:0422 : MEMF_PUBLIC|MEMF_CLEAR
+0:042E : AllocMem
+0:0432 : tile sheet buffer
+0:0438 : $9C40 bytes for the map
+0:044A : AllocMem
+0:044E : map buffer
+0:0454 : $3E8 bytes of chip RAM (unused)
+0:0466 : AllocMem
+0:0472 = FreeBuffers
+0:0472 : tile sheet
+0:0484 : FreeMem
+0:0488 : map
+0:049A : FreeMem
+0:049E : chip buffer
+0:04B0 : FreeMem
+0:04B6 = LoadFiles
+0:04B6 : "Matrix-am"
+0:04BC : into the tile sheet buffer
+0:04C2 : up to $9C40 bytes
+0:04C8 : load
+0:04CC : "amegaspal" (not on the disk)
+0:04D2 : into the map buffer
+0:04D8 : up to $9C40 bytes
+0:04DE : load
+0:04E4 = Main
+0:04E4 {
+Main - set up both screens, load and unpack, then draw one map row
+every time the scroller asks for one, until the left button.
+ScreenOffset = where in screen A the next row goes. Each row is drawn
+twice, 272 lines apart, so the wrap in ScrollStep is invisible.
+}
+0:04E4 : screen A (displayed)
+0:04EA : allocate and show
+0:04EE : screen B (tile sheet)
+0:04F4 : allocate and show
+0:04F8 : file buffers
+0:04FC : load the files
+0:0500 : tile sheet into screen B
+0:0504 : its palette
+0:0508 : scroll state (shows screen A)
+0:050C : hook the level 3 interrupt
+0:0510 : screen offset 0
+0:051A : left button?
+0:0522 : yes: quit
+0:0526 : new row wanted?
+0:052C : no
+0:0530 : yes: clear the request
+0:0536 : d6 = screen offset
+0:053C : first row?
+0:0542 : yes
+0:0546 : past line 272?
+0:054C : no
+0:0550 : yes: wrap the offset
+0:055A : draw at line 256 ...
+0:0560 : ... only
+0:0562 : draw
+0:0566 : first row: line 272 ...
+0:056C : ... only
+0:056E : draw
+0:0572 : d5 = 16 lines above ...
+0:057A : ... and d6 = 272 lines further on
+0:0580 : a2 -> map ...
+0:0586 : ... current row
+0:058C : $FF: slow down?
+0:0590 : no
+0:0594 : 1 line per step ...
+0:059E : ... every 3 frames
+0:05A6 : $FD: end of the map?
+0:05AA : yes: quit
+0:05AE : draw the row
+0:05B2 : next map row
+0:05BC : next screen position
+0:05C6 : loop
+0:05CA = ShowBothScreens
+0:05CA {
+ShowBothScreens - (unused) click through screen A and screen B.
+}
+0:05CA : wait for the left button ...
+0:05D6 : ... and its release
+0:05E2 : unhook the interrupt
+0:05EC : screen A
+0:05F2 : show it
+0:05F6 : wait for a click ...
+0:0602 : ... and release
+0:060E : screen B
+0:0614 : show it
+0:0618 : wait for a click ...
+0:0624 : ... and release
+0:0630 = Quit
+0:0630 : copper DMA off (the display stays dead afterwards)
+0:0638 : free the file buffers
+0:063C : screen B
+0:0642 : free it
+0:0646 : screen A
+0:064C : free it
+0:0650 : restore the level 3 vector
+0:065A : bitplanes off
+0:0662 : return code 0
+0:0666 = DrawScreenful
+0:0666 {
+DrawScreenful - (unused) draw 31 map rows from the current map row.
+}
+0:0666 : a2 -> map ...
+0:066C : ... current row
+0:0672 : screen offset 0
+0:0674 : 31 rows
+0:067A : same offset for both copies
+0:067C : draw a row
+0:0680 : 16 lines down
+0:0686 : next map row
+0:068C : loop
+0:0692 = DrawTileRow
+0:0692 {
+DrawTileRow - draw 20 tiles (map bytes at a2) from the tile sheet in
+screen B to screen A at offsets d6 and d5.
+}
+0:0692 : save all registers
+0:0696 : 20 tiles
+0:069E : tile number
+0:06A0 : -> its offset in the sheet
+0:06A4 : d7 = source offset
+0:06A6 : a3 -> screen A planes
+0:06AC : a4 -> screen B planes
+0:06B2 : 5 planes
+0:06B8 : destination plane
+0:06BA : source plane
+0:06BC : 16 lines
+0:06C2 : copy to the first copy ...
+0:06C8 : ... and the second
+0:06CE : next line
+0:06DA : loop
+0:06DE : next plane
+0:06E2 : next tile position
+0:06E6 : next tile
+0:06EA : restore registers
+0:06F0 = TileOffset
+0:06F0 {
+TileOffset - d2 = tile number -> d3 = byte offset in the sheet
+(20 tiles of 16 x 16 per row: row * $280 + column * 2).
+}
+0:06F0 : save d4
+0:06F4 : / 20
+0:06FA : d4 = sheet row
+0:06FC : * 20
+0:0700 : d2 = column
+0:0702 : * 2 bytes
+0:0706 : row * 16 lines * 40 bytes
+0:070A : + column
+0:070C : restore d4
+0:0710 = CopperTemplate
+0:0710 : sprite pointers, window, fetch, BPLCON, modulos ...
+0:0774 = Cop_Bitplanes
+0:07A4 = Cop_Colours
+0:0840 = buf_Unused
+0:0840 : chip buffer (unused)
+0:0844 = buf_Map
+0:0844 : map buffer
+0:0848 = fn_Map
+0:0854 = buf_Tiles
+0:0854 : tile sheet IFF buffer
+0:0858 = fn_Tiles
+0:0862 = UnpackRowBytes
+0:08A4 = UnpackPlanePtrs
+0:08BC = Palette
+0:08BC : 32 colours from the CMAP
+0:090C = MapOffset
+0:090C : current map row (byte offset)
+0:0910 = WrapCount
+0:0910 : lines left before the scroll wraps
+0:0914 = RowCount
+0:0914 : lines left before the next map row
+0:0918 = FramesPerStep
+0:091C = LinesPerStep
+0:0920 = NewRowFlag
+0:0920 : $FFFF: the main loop should draw a new row
+0:0922 = ScreenOffset
+0:0922 : where in screen A the next row goes
+0:0926 = FrameCount
+0:0928 = SpritePtrValues
+0:0928 : all 8 sprites -> $3F0 (assumed to be zero)
+0:0948 = OldLevel3Vector
+0:094C = CurScreen
+0:094C : current screen record
+0:0950 = ScreenA_Copper
+0:0954 = ScreenA
+0:0954 : screen A: 5 plane pointers (+ more)
+0:0970 = ScreenB_Copper
+0:0974 = ScreenB
+0:0974 : screen B (tile sheet)
+0:0990 = Scroll_Copper
+0:0994 = ScrollPlanes
+0:0994 : scrolled plane pointers of screen A
+0:00BE : store it
+0:0266 : (plane 1)
+0:0268 : (plane 2)
+0:026A : (plane 3)
+0:026C : (plane 4)
+0:026E : (plane 5)
+0:02A4 : (plane 2)
+0:02A6 : (plane 3)
+0:02A8 : (plane 4)
+0:02AA : (plane 5)
+0:02D8 : loop
+0:02DC : (upper bits clear)
+0:02DE : (upper bits clear)
+0:030C : (upper bits clear)
+0:0316 : more to do
+0:031A : (upper bits clear)
+0:0322 : one byte fewer
+0:0330 : -128: ignore
+0:033A : one byte fewer
+0:035C : (upper bits clear)
+0:035E : (upper bits clear)
+0:036E : loop
+0:043E : MEMF_PUBLIC|MEMF_CLEAR
+0:045A : MEMF_CHIP|MEMF_CLEAR
+0:046A : chip buffer
+0:0478 : a1 = tile sheet buffer
+0:048E : a1 = map buffer
+0:04A4 : a1 = chip buffer
+0:0574 : (16 lines = $280 bytes)
+0:05D2 : not pressed yet
+0:05DE : still pressed
+0:05FE : not pressed yet
+0:060A : still pressed
+0:0620 : not pressed yet
+0:062C : still pressed
+0:069C : (upper bits clear)
+0:06D4 : next sheet line
+0:06E4 : (second copy)
+0:06F2 : d3 = tile number
+0:06F8 : (upper bits clear)
+0:0704 : d3 = sheet row

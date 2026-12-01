@@ -1,0 +1,274 @@
+# Display - EA IFF '85 reader (iffr.c by Jerry Morrison, Electronic
+# Arts, 1/85; hunks 11-13) and the IFFP message table (hunks 8-10).
+#
+# GroupContext (36 bytes) - one per open group (file, FORM, LIST ...):
+#   +$00 parent        +$04 clientFrame   +$08 file (DOS handle)
+#   +$0C position      (file offset of the next byte to read)
+#   +$10 bound         (end of this group in the file)
+#   +$14 ckHdr.ckID    +$18 ckHdr.ckSize  (current chunk)
+#   +$1C subtype       (for FORM/LIST/CAT/PROP)
+#   +$20 bytesSoFar    (bytes of the current chunk already read)
+
+9:0168 = IFFPMessages
+9:0168 : IFFPMessage[-iffp]: text for every IFFP code (not used by Display)
+
+11:0000 {
+FileLength(file) - length of an open file: Seek to the end, then a
+zero Seek reports the position. Returns NO_FILE for a bad handle and
+DOS_ERROR when Seek fails. The file is left at its end.
+}
+11:0000 = FileLength
+11:0004 : assume NO_FILE
+11:000A : a file?
+11:0010 : OFFSET_END
+11:001A : Seek(file, 0, OFFSET_END)
+11:0024 : OFFSET_CURRENT
+11:002E : Seek(file, 0, OFFSET_CURRENT) = the length
+11:0040 : Seek failed: DOS_ERROR
+
+11:004E {
+OpenRIFF(file, new, clientFrame) - start reading an IFF file: set up
+the top level context with bound = the file length and rewind.
+Returns NOT_IFF when the file is too short for a chunk header.
+}
+11:004E = OpenRIFF
+11:0060 : parent = NULL
+11:0062 : clientFrame
+11:0068 : file
+11:006C : position = 0
+11:0070 : subtype = 0
+11:0074 : ckID = 0
+11:0078 : bytesSoFar = 0
+11:007C : ckSize = 0
+11:0086 : FileLength(file)
+11:008C : = bound
+11:0092 : error?
+11:009A : at least 8 bytes?
+11:00A4 : else NOT_IFF
+11:00B4 : Seek(file, 0, OFFSET_BEGINNING): rewind
+
+11:00CA {
+OpenRGroup(parent, new) - open the group that is the current chunk of
+parent: it shares the file, starts at parent's position and ends where
+the chunk ends. BAD_IFF if that is beyond the parent or odd.
+}
+11:00CA = OpenRGroup
+11:00DC : parent
+11:00DE : clientFrame
+11:00E4 : file
+11:00EA : position = parent->position ...
+11:00F2 : ... chunk bytes still unread ...
+11:0100 : ... bound = position + those
+11:0104 : subtype = 0
+11:0108 : ckID = 0
+11:010C : bytesSoFar = 0
+11:0110 : ckSize = 0
+11:011C : beyond the parent's bound?
+11:0122 : odd?
+11:0128 : BAD_IFF
+
+11:013A {
+CloseRGroup(context) - done with a group: account the bytes it read in
+the parent's current chunk.
+}
+11:013A = CloseRGroup
+11:0146 : top level?
+11:014E : context->position
+11:0152 : parent
+11:0156 : bytes read in the group
+11:015A : parent->bytesSoFar += them
+11:015E : parent->position = context->position
+
+11:016C {
+SkipFwd(context, bytes) - Seek forward over bytes. BAD_IFF on error.
+}
+11:016C = SkipFwd
+11:0176 : anything to skip?
+11:018A : Seek(file, bytes, OFFSET_CURRENT)
+11:0194 : -1 = failed?
+11:0198 : BAD_IFF
+11:01A8 : position += bytes
+
+11:01B4 {
+GetChunkHdr(context) - skip the rest of the current chunk (and its pad
+byte) and read the next chunk header. For FORM, LIST, CAT and PROP
+the 4-byte subtype is read as well. Returns the new chunk ID, END_MARK
+at the end of the group, or an error code (which is also stored as the
+ckID). At the top level only FORM, LIST and CAT are accepted.
+}
+11:01B4 = GetChunkHdr
+11:01C0 : ckSize ...
+11:01C4 : ... - bytesSoFar ...
+11:01D2 : ... + pad byte if ckSize is odd
+11:01D8 : SkipFwd(context, rest of the chunk)
+11:01DE : error?
+11:01EC : ckID = BAD_IFF until proven otherwise
+11:01F4 : subtype = 0 ...
+11:01F8 : ... bytesSoFar = 0
+11:01FC : bytes left in the group = bound - position
+11:020A : anything left in the group?
+11:020C : ckSize = 0 ...
+11:0212 : ... ckID = END_MARK
+11:021E : less than a chunk header?
+11:0226 : ckSize = what is left (BAD_IFF)
+11:022E : &ckHdr
+11:0240 : Read(file, &ckHdr, 8)
+11:024A : 0 bytes = end of file?
+11:024E : -1 = DOS error?
+11:0256 : DOS_ERROR
+11:0264 : end of file: BAD_IFF
+11:0272 : top level?
+11:027A : 'CAT '
+11:0282 : 'LIST'
+11:028A : 'FORM'
+11:0294 : anything else at the top: NOT_IFF
+11:02A2 : position += 8
+11:02A6 : left -= 8
+11:02AA : ckID must be positive (4 ASCII characters)
+11:02B0 : else BAD_IFF
+11:02B8 : ckSize negative ...
+11:02C2 : ... or larger than what is left?
+11:02C8 : ckSize = what is left ...
+11:02D0 : ... BAD_IFF
+11:02D6 : group chunk? (switch on the ID)
+11:030E : &subtype
+11:031E : IFFReadBytes(context, &subtype, 4)
+11:032A : error: ckID = it
+11:032E : return the ckID
+
+11:033A {
+IFFReadBytes(context, buffer, nBytes) - read nBytes of the current
+chunk. CLIENT_ERROR for a negative count, SHORT_CHUNK when the chunk
+does not have that many bytes left, BAD_IFF on end of file, DOS_ERROR
+when Read fails.
+}
+11:033A = IFFReadBytes
+11:0342 : IFF_OKAY
+11:0344 : nBytes < 0?
+11:034A : CLIENT_ERROR
+11:0352 : ckSize ...
+11:0356 : ... - bytesSoFar
+11:035E : more than that wanted?
+11:0362 : SHORT_CHUNK
+11:037C : Read(file, buffer, nBytes)
+11:0386 : nothing read?
+11:038A : -1?
+11:0392 : DOS_ERROR
+11:0396 : BAD_IFF
+11:03A2 : position += nBytes
+11:03A6 : bytesSoFar += nBytes
+
+11:03B4 {
+SkipGroup(context) - client procedure that ignores a group: returns
+IFF_OKAY; the next GetChunkHdr skips it.
+}
+11:03B4 = SkipGroup
+
+11:03BC {
+ReadIFF(file, clientFrame) - read an IFF file: open it, read the top
+level chunk and hand it to the client's getForm, getList or getCat
+procedure. A positive result (an unhandled chunk ID) becomes NOT_IFF.
+}
+11:03BC = ReadIFF
+11:03C8 : OpenRIFF(file, &ctx)
+11:03CE : ctx.clientFrame = clientFrame
+11:03D8 : error?
+11:03E0 : GetChunkHdr(&ctx)
+11:03EA : 'CAT '?
+11:03F2 : 'LIST'?
+11:03FA : 'FORM'?
+11:0406 : getForm ...
+11:040E : ... (&ctx)
+11:041C : getList ...
+11:0422 : ... (&ctx)
+11:0430 : getCat ...
+11:0438 : ... (&ctx)
+11:0444 : CloseRGroup(&ctx)
+11:044A : positive result?
+11:0450 : NOT_IFF
+
+11:045E {
+ReadIList(parent, clientFrame) - read a LIST or CAT: each member is
+passed to getForm/getList/getCat; PROPs are allowed only at the start
+of a LIST (getProp). A CAT does not pass a clientFrame down.
+Returns IFF_OKAY at the normal end of the list.
+}
+11:045E = ReadIList
+11:0462 : propOk = TRUE
+11:0470 : OpenRGroup(parent, &listCtx)
+11:047C : error?
+11:0486 : a CAT?
+11:0490 : no PROPs in a CAT
+11:0496 : listCtx.clientFrame = clientFrame
+11:049C = ReadIList_Loop
+11:04A0 : GetChunkHdr(&listCtx)
+11:04AA : switch on the chunk ID:
+11:04E0 : PROP: allowed here?
+11:04EA : getProp ...
+11:04F2 : ... (&listCtx)
+11:04FC : PROP too late: BAD_IFF
+11:0508 : FORM: getForm ...
+11:0510 : ... (&listCtx)
+11:051E : LIST: getList ...
+11:0524 : ... (&listCtx)
+11:0532 : CAT: getCat ...
+11:053A : ... (&listCtx)
+11:0542 : not a PROP?
+11:054C : then no more PROPs
+11:0550 : loop while IFF_OKAY
+11:055C : CloseRGroup(&listCtx)
+11:0562 : positive result?
+11:0568 : BAD_IFF
+11:056E : END_MARK ...
+11:0578 : ... is the normal end: IFF_OKAY
+
+11:0584 {
+ReadICat(parent) - getCat procedure: ReadIList(parent, NULL).
+}
+11:0584 = ReadICat
+
+11:0598 {
+GetFChunkHdr(context) - GetChunkHdr inside a FORM: a PROP there is
+BAD_IFF.
+}
+11:0598 = GetFChunkHdr
+11:05A4 : GetChunkHdr(context)
+11:05AC : PROP?
+11:05B4 : BAD_IFF ...
+11:05BA : ... also stored as the ckID
+
+11:05C8 {
+GetF1ChunkHdr(context) - like GetFChunkHdr, but nested FORMs, LISTs
+and CATs are read at once through the client procedures.
+}
+11:05C8 = GetF1ChunkHdr
+11:05D4 : the client frame
+11:05DA : GetChunkHdr(context)
+11:05E4 : switch on the chunk ID:
+11:0618 : PROP: BAD_IFF
+11:061C : FORM: getForm(context)
+11:062C : LIST: getList(context)
+11:063A : CAT: getCat(context)
+11:064E : ckID = result
+
+11:065A {
+GetPChunkHdr(context) - GetChunkHdr inside a PROP: no groups allowed.
+}
+11:065A = GetPChunkHdr
+11:0666 : GetChunkHdr(context)
+11:06A4 : a group chunk: BAD_IFF
+
+9:0000 = MsgIFF_OKAY
+9:002C = MsgEND_MARK
+9:0055 = MsgIFF_DONE
+9:006A = MsgDOS_ERROR
+9:0091 = MsgNOT_IFF
+9:00AC = MsgNO_FILE
+9:00CA = MsgCLIENT_ERROR
+9:00F4 = MsgBAD_FORM
+9:011F = MsgSHORT_CHUNK
+9:014A = MsgBAD_IFF
+11:02EE = GetChunkHdr_GroupIDs
+11:04C0 = ReadIList_Cases
+11:05F8 = GetF1ChunkHdr_Cases
+11:0684 = GetPChunkHdr_GroupIDs

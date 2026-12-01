@@ -1,0 +1,220 @@
+# Display - routines linked in from amiga.lib and the Lattice C library
+# (hunks 20-47).
+
+20:0000 {
+getchar() - read one character from stdin with a 1-byte DOS Read.
+Returns the character (sign-extended) or -1 at end of file / error.
+}
+20:0000 = getchar
+20:0004 : 1 byte
+20:0008 : into the local buffer
+20:000C : from stdin
+20:0012 : Read(stdin, &c, 1)
+20:001A : got exactly 1?
+20:001C : drop the arguments (flags unchanged)
+20:0022 : no: EOF (-1)
+20:0026 : the character ...
+20:002A : ... sign-extended
+
+23:0000 {
+NewList(list) - initialise an empty exec List: lh_Head points at
+lh_Tail, lh_Tail = NULL, lh_TailPred points at lh_Head.
+}
+23:0000 = NewList
+23:0000 : list
+23:0004 : lh_Head = &lh_Tail ...
+23:0006 : ... (list + 4)
+23:0008 : lh_Tail = NULL
+23:000C : lh_TailPred = &lh_Head
+
+24:0000 {
+CreateTask(name, pri, initPC, stackSize) - amiga.lib: allocate a Task
+structure and its stack in one AllocEntry (MEMF_PUBLIC|MEMF_CLEAR),
+fill in the stack bounds, type, priority and name, put the MemList
+on tc_MemEntry (so RemTask frees it) and AddTask.
+Returns the task or 0.
+}
+24:0000 = CreateTask
+24:0008 : name
+24:000C : priority (low byte)
+24:0010 : initial PC
+24:0014 : stack size ...
+24:0018 : ... rounded up ...
+24:001C : ... to a multiple of 4
+24:0022 : MemList template
+24:0028 : copied to the stack ...
+24:002C : (32 bytes)
+24:002E : ... long by long
+24:0034 : second entry's size = stack size
+24:003E : AllocEntry(&memList)
+24:0048 : test the result without touching the flags of a3
+24:004E : got it?
+24:0050 : no: return 0
+24:0054 : a2 -> Task (first entry)
+24:0058 : tc_SPLower = the stack (second entry)
+24:0062 : + stack size
+24:0066 : tc_SPUpper
+24:006A : tc_SPReg = tc_SPUpper
+24:0070 : ln_Type = NT_TASK
+24:0076 : ln_Pri
+24:007A : ln_Name
+24:007E : &tc_MemEntry
+24:0082 : NewList(&tc_MemEntry)
+24:008A : &tc_MemEntry
+24:008E : AddHead(&tc_MemEntry, memList)
+24:009A : AddTask(task, initPC, finalPC = 0)
+24:00A0 : return the task
+24:00A2 : drop the arguments of all three calls
+
+24:00AE {
+DeleteTask(task) - amiga.lib: RemTask(task); the memory goes with it
+through tc_MemEntry.
+}
+24:00AE = DeleteTask
+24:00AE : save d2
+24:00B0 : task (the argument, above d2 and the return address)
+24:00B4 : push it
+24:00B6 : RemTask(task)
+24:00BC : pop the argument
+24:00BE : restore d2
+
+25:0000 = TaskMemTemplate
+25:0000 : MemList for CreateTask: 2 entries, MEMF_PUBLIC|MEMF_CLEAR,
+25:0010 : first $5C bytes (struct Task), then the stack (size filled in)
+
+27:0000 {
+dos.library glue (amiga.lib): load DOSBase into a6, move the stacked
+C arguments into the registers the LVO expects and call it.
+}
+28:0000 {
+exec.library glue (amiga.lib).
+}
+29:0000 {
+graphics.library glue (amiga.lib).
+}
+30:0000 {
+intuition.library glue (amiga.lib).
+}
+
+32:0000 {
+atoi(s) - Lattice: skip leading blanks with stpblk, then convert with
+stcd_l. Returns the value.
+}
+32:0000 = atoi
+32:0008 : stpblk(s): skip white space
+32:0010 : &value
+32:0014 : the string after the blanks
+32:001A : stcd_l(s, &value)
+32:0022 : return value
+
+36:0000 = _ctype
+36:0000 : character class table (index c + 1, so EOF = -1 works): bit 2 digit, bit 3 space ...
+
+38:0000 {
+stcd_l(s, &value) - Lattice: convert an optionally signed decimal
+number. Returns the number of characters used.
+}
+38:0000 = stcd_l
+38:0004 : value = 0
+38:0006 : s
+38:000A : first character
+38:000C : value
+38:0010 : position
+38:0014 : negative flag
+38:0018 : '-'?
+38:001E : skip it ...
+38:0020 : ... position 1
+38:0024 : ... negative
+38:0030 : '+'?
+38:0036 : skip it
+38:003C = stcd_l_Loop
+38:0046 : next character
+38:004E : _ctype[c + 1] ...
+38:0056 : ... is a digit?
+38:005C : value ...
+38:0060 : ... x 10 ...
+38:0062 : ... (LongMul)
+38:0078 : + (c - '0')
+38:0080 : store, next
+38:0086 : negative?
+38:008C : value = -value
+38:0094 : *pvalue = value
+38:0098 : return characters used
+
+41:0000 {
+stpblk(s) - Lattice: skip white space; returns a pointer to the first
+non-blank character.
+}
+41:0000 = stpblk
+41:0010 : _ctype[c + 1] ...
+41:0018 : ... white space?
+41:001E : yes: next character
+
+44:0000 {
+movmem(src, dst, n) - Lattice: copy n bytes, downwards when the areas
+overlap with dst above src (like memmove).
+}
+44:0000 = movmem
+44:0000 : src
+44:0004 : dst
+44:0008 : n ...
+44:000C : ... <= 0: nothing to do
+44:000E : dst below src?
+44:0010 : yes: copy forwards
+44:0012 : else copy backwards ...
+44:0014 : ... from the ends
+44:001E = movmem_Fwd
+
+45:0000 {
+LongDiv - Lattice runtime: 32-bit signed division by shift and
+subtract. In: d0 = dividend, d1 = divisor. Out: d0 = quotient,
+d1 = remainder (sign of the dividend). Division by 0 returns 0, 0.
+}
+45:0000 = LongDiv
+45:0004 : divisor
+45:0006 : 0: return 0
+45:000A : |divisor|
+45:000C : dividend
+45:0012 : |dividend|
+45:0014 : remainder = 0
+45:0016 : 32 bits
+45:0018 = LongDiv_Bit
+45:0018 : shift the next dividend bit ...
+45:001A : ... into the remainder
+45:001C : divisor fits?
+45:0020 : yes: subtract ...
+45:0022 : ... and set the quotient bit
+45:0028 : remainder
+45:002A : signs differ?
+45:002E : negative quotient
+45:0030 : negative dividend?
+45:0034 : negative remainder
+
+46:0000 {
+ULongMul - Lattice runtime: 32 x 32 -> 32-bit unsigned multiply from
+three 16 x 16 MULUs (d0 = d0 * d1).
+}
+46:0000 = ULongMul
+46:0012 : lo(a) * lo(b)
+46:0016 : hi(a) * lo(b) ...
+46:001A : ... << 16
+46:0020 : lo(a) * hi(b) ...
+46:0024 : ... << 16
+46:0026 : sum
+
+47:0000 {
+LongMul - Lattice runtime: 32 x 32 -> 32-bit signed multiply
+(d0 = d0 * d1) on the absolute values, sign fixed at the end.
+}
+47:0000 = LongMul
+47:0004 : sign of the result ...
+47:0006 : ... = sign(a) ^ sign(b)
+47:000E : |a|
+47:001C : |b|
+47:0020 : lo(a) * lo(b)
+47:0024 : hi(a) * lo(b) ...
+47:0028 : ... << 16
+47:002E : lo(a) * hi(b) ...
+47:0032 : ... << 16
+47:0034 : sum
+47:0038 : negative result?

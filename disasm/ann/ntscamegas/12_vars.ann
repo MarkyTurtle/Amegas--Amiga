@@ -1,0 +1,80 @@
+# Variables and other data.
+
+60C34 : routine run every frame for the ball(s): Mode_Normal, Mode_BallOnBat, a bonus, ...
+60C38 : bonus routine inside the falling capsule
+60C3C : bonus caught and waiting for the right button (0 = none)
+60C40 : ball steps done this frame
+60C42 : ball steps per frame (the ball's real speed)
+60C46 : -> BatFrameTable entry being shown
+60C4A : -> entry the animation runs towards
+60C4E : queued animation: start entry (0 = none)
+60C52 : queued animation: target entry
+60C56 : undo animation for ActivateBonus: start entry
+60C5A : undo animation: target entry
+60C5E : bat animation runs on every second frame
+60C60 : OS INTENA, restored by Shutdown
+
+60C62 {
+Ball records ($22 bytes each, see StepBall): ball 1 uses sprite 3,
+ball 2 sprite 2, ball 3 sprite 1.
+}
+60C62 : ball 1
+60C6A : ball 1 X speed (1.0)
+60C6E : ball 1 Y speed (1.0); +$18 -> sprite object SprBall1
+60C84 : ball 2 (multiball)
+60CA6 : ball 3 (multiball)
+60CC8 : -> record of the player now playing
+
+60CCC {
+Player records ($16 bytes): +0 level.l, +4 brick map.l, +8 score.l,
++$C lives.w, +$12 caught bonus.l. The current player's values live in
+Level, CurBrickMap, Score, Lives and CaughtBonus while playing.
+}
+60CCC : player 1
+60CD0 : player 1 brick map
+60CD4 : player 1 score
+60CD8 : player 1 lives
+60CE2 : player 2
+60CE6 : player 2 brick map
+60CEA : player 2 score
+60CEE : player 2 lives (0 in a one-player game)
+60CF8 : X after this step (0 = keep the old X)
+60CFC : Y after this step (0 = keep the old Y)
+60D00 : bricks still to destroy (0 = level complete); also used by InsertHiscore
+60D0A : 1 while a ball is in play, 0 when the last one is lost
+60D0E : -> ball being moved by MoveBall
+60D12 : $FFFF while a capsule falls (or multiball is active)
+60D14 : mouse buttons last frame (laser fires on a new press)
+60D16 : blink timer for the player marker
+60D18 : current player's score
+60D1C : current player's lives in reserve
+60D1E : $FFFF when the ball has just touched the bat
+60D20 : ball X - bat X when the ball sits on the bat
+60D22 : extra bat width (15 when expanded)
+60D24 : busy-wait loop count of the last frame, used as a random number
+60D28 : best score
+60D30 : -> background block for this level (tile + palette)
+60D34 : -> xymox: bat object and frames (chip RAM)
+60D38 : -> player 1 brick map
+60D3C : -> player 2 brick map
+60D40 : -> brick map of the player now playing
+60D44 : -> prvlevel (levels)
+60D48 : -> prv.bgv2 (backgrounds)
+60D4C : -> pr.sounds (sound effects, chip RAM)
+60D54 : -> prv.md (alien paths)
+60D58 : -> prv.char (8x7 font)
+60D5C : -> alien graphics set for this level
+60D60 : -> prv.alis (alien graphics)
+60D64 : -> embedded IFF title picture
+61F3E : level being played (1-37, then wraps)
+61E16 : bottom-line text
+61E29 : player number digit
+61E2E : demo text
+61E37 : 21 x "@" (blank glyph): clears the text line
+620A0 : hiscore screen title
+620B2 : start of the block saved to disk ($109 bytes)
+620C2 : 10 entries + 2 spare: " n[  NAM  0000000" + score.l
+620D4 : best score (entry 1)
+5E340 : printed at game over
+5E8D0 : printed when the hiscore is beaten
+5ED66 : frames the ball has been on the bat

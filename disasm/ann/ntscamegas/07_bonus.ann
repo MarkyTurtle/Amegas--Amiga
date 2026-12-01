@@ -1,0 +1,550 @@
+# Capsules, bonuses, palette/copper helpers, sprites, player switching.
+
+5F49C {
+SpawnCapsule - start a bonus capsule falling from the brick at
+(d1, d0) unless one is already falling (or multiball is active).
+}
+5F49C : save registers
+5F4A0 : capsule already falling?
+5F4A8 : yes
+5F4AC : a1 -> capsule object
+5F4B2 : X = brick X
+5F4B6 : Y = brick Y
+5F4BA : give it hardware sprite 0
+5F4BE : choose its bonus and colour
+5F4C2 : now falling
+5F4CA : capsule sound
+5F4CE : restore registers
+
+5F4D4 {
+PickBonus - choose the bonus inside a new capsule.
+Index = FrameRandom & 31 into BonusTable; if that bonus is the one
+already falling the next entry is used. Sets CapsuleBonus and the
+capsule's colour (COLOR18 in the copper list).
+Odds out of 32: expand 8, laser 7, multiball 7, catch 7, slow 2,
+extra life 1, warp 1 (entry 32 is only reached by the skip).
+}
+5F4D4 : idle-loop count of the last frame
+5F4DA : 0-31
+5F4E0 : 8 bytes per entry
+5F4E4 : a0 -> table
+5F4EA : a0 -> entry
+5F4EC : same as the previous capsule?
+5F4F4 : no
+5F4F8 : yes: take the next entry
+5F4FE : the capsule's bonus routine
+5F504 : skip to the colour word
+5F508 : capsule colour
+5F510 : 33 entries: bonus routine.l, colour.l ($0RGB)
+
+5F618 {
+Bonus_Laser - (magenta capsule) the bat turns into a laser cannon;
+the left button fires (two shots on screen at most).
+Animates the bat frames 11 -> 20 (undo: 20 -> 11) and gives the
+shots hardware sprite 2 (shot 2's sprite is chained after shot 1's).
+}
+5F618 : a0 -> frame table
+5F61E : frame 11
+5F624 : queued animation start
+5F62A : undo target
+5F630 : frame 20
+5F636 : queued animation target
+5F63C : undo start
+5F642 : laser mode from now on
+5F64C : save registers
+5F650 : a4 -> sprite slots
+5F656 : a5 -> shot 1 sprite
+5F65C : sprite 2 = laser shots
+5F660 : shot 1 not displayed yet
+5F662 : shot 2 (follows shot 1 in the same sprite)
+5F668 : not displayed
+5F66A : into the copper list
+5F66E : no shot 1
+5F674 : no shot 2
+5F67A : restore registers
+
+5F680 {
+Mode_Laser - BallMode with the laser: move ball 1 and the shots, fire
+on a new left-button press, wait a frame.
+}
+5F680 : ball 1
+5F68A : move it
+5F68E : move the shots
+5F692 : left button down now?
+5F69A : no
+5F69E : and up last frame?
+5F6A6 : no: held, not a new press
+5F6AA : laser sound
+5F6AE : fire
+5F6B2 : remember the buttons
+5F6BC : wait for the next frame
+
+5F6C2 {
+MoveLaserShots - move both shots up 9 lines per frame.
+Each shot checks two points 12 pixels apart (the two beams) against
+the brick map; a hit damages the brick and removes the shot. When
+shot 1 goes, shot 2 takes its place. Shot record: +0 Y.w, +2 X.w
+(Y = 0: no shot).
+}
+5F6C2 : a1 -> shot 1
+5F6C8 : any?
+5F6CA : no (and so no shot 2 either)
+5F6CE : up 9 lines
+5F6D2 : d1 = Y
+5F6D4 : reached the top?
+5F6D8 : yes: remove it
+5F6DC : d0 = X
+5F6E0 : shot 1's sprite
+5F6E6 : position it
+5F6EE : d0 = Y
+5F6F0 : d1 = X
+5F6F4 : left beam: brick there?
+5F6FA : no
+5F702 : hit it
+5F706 : shot used up
+5F710 : right beam (X+12)
+5F714 : brick there?
+5F71A : no
+5F71E : hit it
+5F722 : remove shot 1: shot 2 moves up ...
+5F72E : ... into shot 1's place
+5F730 : no shot 2
+5F732 : hide both sprites
+5F742 : and process the new shot 1
+5F746 : shot 1 used up by the left beam?
+5F748 : yes: remove it
+5F74C : a1 -> shot 2
+5F752 : any?
+5F754 : no
+5F758 : up 9 lines
+5F75C : d1 = Y
+5F75E : reached the top?
+5F762 : yes: remove it
+5F766 : d0 = X
+5F76A : shot 2's sprite
+5F770 : position it
+5F778 : d0 = Y
+5F77A : d1 = X
+5F77E : left beam: brick there?
+5F784 : no
+5F78C : hit it
+5F790 : shot 2 used up
+5F796 : hide its sprite
+5F7A2 : right beam (X+12)
+5F7A6 : brick there?
+5F7AC : no
+5F7B0 : hit it
+5F7B4 : remove shot 2
+5F7BA : hide its sprite
+
+5F7C4 {
+FireLaser - start a shot from the bat (Y $CA, X = bat X + 8) in the
+first free shot slot.
+}
+5F7C4 : shot 1 free?
+5F7CC : no: try shot 2
+5F7D0 : Y = $CA
+5F7D4 : a5 -> bat object
+5F7DA : X = bat X ...
+5F7DE : ... + 8
+5F7E6 : shot 2 free?
+5F7EE : no: can't fire
+5F7F2 : Y = $CA
+5F7F6 : a5 -> bat object
+5F7FC : X = bat X ...
+5F800 : ... + 8
+
+5F808 {
+Bonus_Multiball - (red capsule) two more balls start where ball 1 is.
+While it lasts no new capsules fall (CapsuleFalling stays set) and the
+capsule colour is grey.
+NOTE (original bug): after "movea.l $18(a2),a2" a2 points at the new
+ball's sprite object, so the following clr.w $20(a2) / move.b
+#0,$1C(a2), meant to reset the new ball's missed/disabled flags,
+write into the sprite-object area instead (for ball 3 that's Shot2X
+and Shot1X).
+}
+5F808 : multiball sound
+5F80C : release the capsule sprite
+5F810 : a2 -> capsule object
+5F816 : inactive (Y = 0)
+5F81C : blocks new capsules
+5F824 : capsule colour grey
+5F82C : a3 -> ball 1
+5F832 : a2 -> ball 2
+5F838 : same X
+5F83A : same Y
+5F840 : a2 -> ball 2's sprite object (bug, see above)
+5F844 : (meant: ball 2 not missed)
+5F848 : (meant: ball 2 enabled)
+5F84E : sprite X
+5F852 : sprite Y
+5F858 : give ball 2 hardware sprite 2
+5F85C : a3 -> ball 1
+5F862 : a2 -> ball 3
+5F868 : same X
+5F86A : same Y
+5F870 : a2 -> ball 3's sprite object (bug)
+5F874 : (writes Shot2X)
+5F878 : (writes Shot1X)
+5F87E : sprite X
+5F882 : sprite Y
+5F888 : give ball 3 hardware sprite 1
+5F88C : three-ball mode
+
+5F896 {
+Mode_Multi3 - BallMode with three balls.
+When a ball is lost, ball 3 is copied into its place and play goes on
+with two balls (Mode_Multi2).
+}
+5F896 : ball 1
+5F8A0 : move it
+5F8A4 : still in play?
+5F8AC : yes
+5F8B0 : lost: ball 3 ...
+5F8B6 : ... becomes ball 1
+5F8C0 : release ball 3's sprite
+5F8C4 : continue with two balls
+5F8C8 : ball 2
+5F8D2 : move it
+5F8D6 : still in play?
+5F8DE : yes
+5F8E2 : lost: ball 3 ...
+5F8E8 : ... becomes ball 2
+5F8F2 : release ball 3's sprite
+5F8F6 : two-ball mode
+5F900 : move ball 2 now
+5F904 : ball 3
+5F90E : move it
+5F912 : still in play?
+5F91A : yes
+5F91E : lost: the other balls are still in play
+5F926 : release ball 3's sprite
+5F92A : two-ball mode
+5F934 : wait for the next frame
+
+5F93A {
+CopyBall - replace ball a3 by ball a0 (the first $14 bytes: position,
+speed and direction, plus the missed flag), disable a0, and mark the
+ball as in play again.
+}
+5F93A : the source ball is disabled
+5F940 : copy the missed flag
+5F946 : X
+5F948 : Y
+5F94A : X speed
+5F94C : Y speed
+5F94E : directions
+5F950 : still a ball in play
+
+5F95A {
+Mode_Multi2 - BallMode with two balls (1 and 2). When one is lost the
+game goes back to Mode_Normal with one ball and capsules fall again.
+}
+5F95A : stay in this mode
+5F964 : ball 1
+5F96E : move it
+5F972 : still in play?
+5F97A : yes
+5F97E : lost: ball 2 ...
+5F984 : ... becomes ball 1
+5F98E : release ball 2's sprite
+5F992 : capsules may fall again
+5F99A : normal one-ball play
+5F99E : ball 2
+5F9A8 : move it
+5F9AC : still in play?
+5F9B4 : yes
+5F9B8 : lost: ball 1 is still in play
+5F9C0 : capsules may fall again
+5F9C8 : release ball 2's sprite
+5F9CC : normal one-ball play
+5F9D6 : wait for the next frame
+
+5F9DC {
+Bonus_Slow - (cyan capsule) one ball step fewer per frame.
+}
+5F9DC : at least one step?
+5F9E4 : no
+5F9E8 : one step fewer (may reach 0, which acts like 1)
+5F9F0 : normal play
+
+5F9FC {
+Bonus_ExtraLife - (yellow capsule) one more life.
+}
+5F9FC : +1 life
+5FA04 : normal play
+5FA0E : redraw the spare lives
+
+5FA16 {
+Bonus_Expand - (green capsule) the bat grows by 15 pixels
+(animation frames 1 -> 10).
+}
+5FA16 : queue the expand animation
+5FA1A : 15 extra pixels
+5FA22 : normal play
+5FA26 : (empty stub)
+
+5FA28 {
+Mode_Catch - (blue capsule) BallMode for "catch": when the ball lands
+on the bat it stays there until the left button (or 250 frames).
+}
+5FA28 : ball just touched the bat?
+5FA2E : yes
+5FA32 : no: normal play for this frame
+5FA3A : hold it on the bat
+5FA3E : stay in catch mode
+
+5FA4A {
+Bonus_Warp - (orange capsule) the level counts as finished.
+}
+5FA4A : no bricks left
+5FA52 : normal play
+
+5FA5E {
+SetPalette - load the palette of CurBackground into the game copper
+list: 24 colours to COLOR00-23, 6 to the text band COLOR24-29, then
+the fixed colours COLOR20 = red, COLOR30 = green, COLOR31 = orange.
+}
+5FA5E : a0 -> COLOR00 move
+5FA64 : a2 -> background block
+5FA6A : palette at +$2D0
+5FA70 : 24 colours
+5FA72 : copy them
+5FA76 : a0 -> text band colours
+5FA7C : 6 colours
+5FA7E : colour -> MOVE value
+5FA82 : next MOVE
+5FA88 : next colour
+5FA8C : COLOR20 = red
+5FA94 : COLOR30 = green
+5FA9C : COLOR31 = orange
+
+5FAA6 {
+TextColoursWhite - top text band colours all white.
+}
+5FAA6 : a0 -> top text band
+5FAAC : a2 -> 6 x $FFF
+5FAB2 : 6 colours
+5FAB4 : copy (also re-sets the fixed colours)
+5FAB8 : 6 x white
+
+5FAC4 {
+TopTextOn / BottomTextOn - turn a copper text band on by pointing its
+MOVEs at COLOR24, COLOR26 ... (top: 6 registers, bottom: 5).
+TopTextOff / BottomTextOff turn them off by pointing 6 MOVEs at $1C0,
+which is not a register on the original chipset (the MOVE does
+nothing).
+}
+5FAC4 : a0 -> top band
+5FACA : first register COLOR24
+5FACE : 6 MOVEs
+5FAD4 : a0 -> bottom band
+5FADA : first register COLOR24
+5FADE : 5 MOVEs
+5FAE0 : register number
+5FAE2 : next MOVE
+5FAE8 : next colour register
+5FAF2 : a0 -> top band
+5FAF8 : dummy register $1C0
+5FAFC : 6 MOVEs
+5FB02 : a0 -> bottom band
+5FB08 : dummy register $1C0
+5FB0C : 6 MOVEs
+5FB0E : register number
+5FB10 : next MOVE
+
+5FB1C {
+SetupPictureCopper - 32 picture colours and the 5 bitplane pointers
+into PictureCopper.
+}
+5FB1C : a0 -> COLOR00 move
+5FB22 : a2 -> picture palette
+5FB28 : 32 colours
+5FB2A : colour -> MOVE value
+5FB2E : next MOVE
+5FB38 : a0 -> BPL1PTH move
+5FB3E : a1 -> plane pointers
+5FB44 : 10 words (5 pointers)
+5FB46 : high or low word
+5FB4A : next MOVE
+5FB52 : start-up palette: 24 + 6 colours (read via CurBackground)
+5FBD2 : next colour in the ramp
+5FBD6 : frames until the next colour-cycle step
+5FBD8 : grey ramp $888 -> $FFF -> $888 (16 steps)
+5FBF8 : (8 more ramp colours, never reached)
+5FC08 : next tint mask
+5FC0C : current tint mask
+5FC0E : 12 tint masks: red, orange, yellow, lime, green, ...
+
+60D7A {
+=====================================================================
+GameCopper - copper list for the game screens.
+  sprite pointers (written from SpriteSlots by UpdateSpritePtrs)
+  CLXCON: all sprites; bitplane match on planes 4 and 5 = 0
+  BPLCON0: no planes while the top border passes
+  line 3: INTREQ = SET|COPER -> level 3 interrupt drives the music
+  line $18: display window $1580-$40C0, fetch $38-$D0 (320 px),
+            modulo 2 (42-byte rows), bitplane pointers, HUD colours
+  line $1C: 5 bitplanes on
+  line $23: full palette (COLOR24-29 white for the top band)
+  line $2E: text band colours COLOR24-31 (from the background)
+  line $30: top text band (6 MOVEs, normally switched off)
+  line $E4: bottom text band (5 MOVEs, normally off), then the
+            bottom colours 1-7 (the WAIT for line $DD is already past)
+  line $122 (PAL): bitplanes off
+=====================================================================
+}
+60DCA : (GfxBase LOFlist is compared against this address)
+60DF2 : BPL1PT-BPL6PT (written by SetCopperBitplanes)
+60E22 : HUD colours 1-3 (rows 0-6)
+60E3A : COLOR00-23 from the background palette
+60E84 : value of COLOR18: capsule colour
+60E8C : value of COLOR20: red
+60EB6 : COLOR24-31 for the text bands
+60ED0 : value of COLOR30: green
+60ED4 : value of COLOR31: orange
+60EDA : top text band: register numbers set by TopTextOn/Off
+60EFE : bottom text band: register numbers set by BottomTextOn/Off
+60F22 : colours 1-7 for the bottom of the screen
+
+60F4E {
+=====================================================================
+PictureCopper - copper list for the title picture.
+Same display window and modulo as GameCopper, no sprites; the 32
+colours come from the IFF CMAP (SetupPictureCopper). Planes on from
+line $1C to line $11C.
+=====================================================================
+}
+60F82 : BPL1PT-BPL6PT
+60FB2 : COLOR00-31 from the picture
+61046 : (unused words after the copper lists)
+
+5FC26 {
+AttachBall1..3 / DetachBall1..3 - give a ball its hardware sprite
+(ball 1: sprite 3, ball 2: sprite 2, ball 3: sprite 1, 6 lines high)
+or take it away.
+}
+5FC26 : a4 -> ball 1 sprite object
+5FC2C : sprite 3
+5FC2E : 6 lines
+5FC32 : a5 -> ball 1 sprite data
+5FC38 : attach
+5FC3E : a0 -> ball 1 sprite object
+5FC44 : detach
+5FC4A : a4 -> ball 2 sprite object
+5FC50 : sprite 2
+5FC52 : 6 lines
+5FC54 : a5 -> ball 2 sprite data
+5FC5A : attach
+5FC60 : a0 -> ball 2 sprite object
+5FC66 : detach
+5FC6C : a4 -> ball 3 sprite object
+5FC72 : sprite 1
+5FC74 : 6 lines
+5FC76 : a5 -> ball 3 sprite data
+5FC7C : attach
+5FC82 : a0 -> ball 3 sprite object
+5FC88 : detach
+
+5FC8E {
+ClearShotSprite - take sprite 2 away from the laser shots.
+}
+5FC8E : a0 -> sprite slots
+5FC94 : sprite 2 = empty
+5FC9C : into the copper list
+
+5FCA2 {
+AttachCapsule - capsule gets sprite 0 (7 lines); restart its
+animation. (Its shadow uses sprite 6, written directly by MainLoop.)
+}
+5FCA2 : a4 -> capsule object
+5FCA8 : sprite 0
+5FCAA : 7 lines
+5FCAC : a5 -> first capsule frame
+5FCB2 : attach
+5FCB6 : restart the animation
+
+5FCC2 {
+DetachCapsule - take the capsule's sprite away. Also empties slot 1
+(ball 3's), which is never in use while a capsule exists.
+}
+5FCC2 : slot 1 = empty
+5FCCC : a0 -> capsule object
+5FCD2 : detach
+
+5FCD8 {
+AttachSprite - give object a4 the sprite data a5 in hardware sprite
+d5. Sprite object: +0 data.l, +4 height.w, +6 X.w, +8 Y.w, +$A slot.w.
+The data's control words are cleared (sprite not shown until
+SetSpritePos), then the copper list is updated.
+}
+5FCD8 : object -> its data
+5FCDA : height
+5FCDE : slot
+5FCE2 : a4 -> slot table
+5FCE8 : *4
+5FCEC : a4 -> this slot
+5FCEE : slot -> data
+5FCF0 : not displayed yet
+5FCF2 : into the copper list
+
+5FCF8 {
+DetachSprite - free object a0's hardware sprite (slot = empty sprite).
+}
+5FCF8 : a5 -> slot table
+5FCFE : object Y = 0
+5FD04 : slot
+5FD08 : *4
+5FD0C : a5 -> this slot
+5FD0E : empty sprite
+5FD14 : into the copper list
+
+5FD1A {
+UpdateSpritePtrs - copy the 8 SpriteSlots into SPR0PT-SPR7PT of the
+game copper list.
+}
+5FD1A : a5 -> SPR0PTH move
+5FD20 : a4 -> slot table
+5FD26 : 16 words
+5FD28 : high or low word -> MOVE value
+5FD2C : next MOVE
+5FD38 : sprites 0 capsule, 1 ball 3, 2 ball 2/laser, 3 ball 1, 4+5 aliens, 6 capsule shadow, 7 alien shadows
+5FD3C : (slot 1)
+5FD58 : empty sprite (control words 0)
+
+5FD60 {
+SwapPlayer - two-player switch: save the current game state into
+player record a0 and load it from record a1.
+}
+5FD60 : save level
+5FD66 : save score
+5FD6E : save lives
+5FD76 : save a caught bonus
+5FD7E : load level
+5FD84 : brick map
+5FD8C : score
+5FD94 : lives
+5FD9C : caught bonus
+610C6 : sprite object for ball 1 (sprite 3)
+610D2 : sprite object for ball 2 (sprite 2)
+610DE : sprite object for ball 3 (sprite 1)
+610F8 : laser shot 1: Y (0 = none)
+610FA : laser shot 1: X
+610FC : laser shot 2: Y (0 = none)
+610FE : laser shot 2: X
+61100 : sprite object for the capsule (sprite 0)
+61106 : capsule X
+61108 : capsule Y (0 or $FFFF = inactive)
+6112A : screen line of the bat
+6112E : ball sprite data (control words, 6 lines, end)
+61212 : laser shot sprite data: two thin beams 12 px apart
+61256 : shot 2, chained after shot 1 in sprite 2
+6129E : capsule animation: 8 frames, each a capsule and its shadow
+61732 : current entry in the capsule animation
+61736 : capsule animation: 10 entries of (capsule frame, shadow frame)
+61786 : sprite 4 data: 6 alien slots of $44 bytes (chained)
+61926 : sprite 5 data (attached to sprite 4: 15 colours)
+61AC6 : sprite 7 data: alien shadows
+61C6A : spare-life icon: 5 planes x 3 rows
+61C79 : its mask

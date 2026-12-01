@@ -1,0 +1,174 @@
+# Display - startup code (hunks 0 and 1).
+# This is Commodore's standard "AStartup" C startup module from the 1.1/1.2
+# Native Developer Kit, linked in front of the compiled C program.
+
+0:0000 {
+=====================================================================
+CBM Display v1 (Carolyn Scheppner, Commodore-Amiga, 03/87)
+
+This is the program stored on the Amegas disk under a name made of
+two non-breaking spaces (so it is invisible in directory listings).
+It is the stock IFF ILBM viewer that Commodore published with source
+in the Amiga developer kit. The disk's startup-sequence runs it as
+    <NBSP><NBSP> amegas 4
+to show the title picture "amegas" for 4 seconds (timed mode, see
+main) before loader2 starts the game.
+
+The program is compiled C (Lattice C 3.x): every function builds a
+stack frame with LINK A6, arguments are passed on the stack and read
+from 8(a6), 12(a6) ..., and results come back in D0. The listing uses
+"argN" for the arguments and "local_X" for the stack variable at -X(a6).
+
+Layout of the executable (one CODE/DATA/BSS triple per object file):
+  hunks 0-1    startup code (_start, _exit) and its data
+  hunks 2-4    display.c   main program, screen set-up, colour cycling
+  hunks 5-7    getpic.c    ILBM reader client (reads BMHD/CMAP/CAMG/
+                           CRNG/CCRT/BODY into an ILBMFrame)
+  hunks 8-10   iffpstrs.c  IFF error message table (unused)
+  hunks 11-13  iffr.c      EA IFF '85 reader (Jerry Morrison, EA)
+  hunks 14-16  ilbmr.c     GetCMAP, GetBODY
+  hunks 17-19  unpacker.c  ByteRun1 decompressor
+  hunks 20-47  amiga.lib / lc.lib: getchar, NewList, CreateTask,
+               DeleteTask, the library glue stubs, atoi, the ctype
+               table, memory move and 32-bit multiply/divide.
+
+Controls (from the help text): a click toggles the screen title bar
+(and the mouse pointer), TAB toggles colour cycling, a click in the
+top left corner (x < 10 and y < 10) quits. With a time argument
+("Display pic 10") it quits by itself after that many seconds.
+=====================================================================
+}
+0:0000 {
+_start - program entry from the CLI or Workbench.
+In: D0 = length of the command line, A0 -> command line (CLI only).
+Splits the command line into argv[] (honouring "quotes" and the
+BCPL escapes *N = newline, *E = escape inside quotes), sets up the
+stdin/stdout handles and calls main(argc, argv). From Workbench it
+waits for the startup message instead and calls main(0, WBenchMsg).
+}
+0:0000 = _start
+0:0000 : remember the stack pointer for _exit
+0:0006 : command line length
+0:000C : command line
+0:0012 : a6 = ExecBase
+0:0018 : keep it for the library stubs
+0:001E : FindTask(NULL) ...
+0:0024 : ... a4 = our Process
+0:0026 : pr_CLI zero?
+0:002A : yes: started from Workbench
+0:002E : open dos.library
+0:0034 : pr_CLI (a BPTR) ...
+0:0038 : ... as an address
+0:003A : cli_CommandName (a BPTR to a BCPL string)
+0:003E : as an address
+0:0044 : a2 -> argument string buffer
+0:004A : a3 -> argv[]
+0:0050 : a0 -> command name (length byte first)
+0:0054 : length
+0:0056 : 0-terminate it in place
+0:005A : argv[0] = command name
+0:0068 : a1 -> end of the command line
+0:006C : strip trailing blanks / newline ...
+0:0070 : (from the end backwards)
+0:0074 : ... and terminate the line
+0:0078 = _start_NextArg
+0:0078 : next character
+0:007A : end of the line
+0:007C : skip spaces ...
+0:0082 : ... and tabs
+0:0088 : argv[n] -> start of this argument
+0:008A : quoted?
+0:0090 : copy a plain argument ...
+0:0092 = _start_Plain
+0:0096 : ... up to a space
+0:00A0 = _start_EndArg
+0:00A0 : terminate it
+0:00A4 = _start_Quoted
+0:00A8 : closing quote ends it
+0:00AE : '*' escape?
+0:00B4 : *N or *n ...
+0:00C2 : ... is a newline
+0:00C6 : *E or *e ...
+0:00D2 : ... is ESC
+0:00D4 : copy the character
+0:00D8 = _start_ArgsDone
+0:00D8 : terminate the last argument
+0:00DA : argv[argc] = NULL
+0:00DC : argc = (a3 - argv) / 4
+0:00EC : push argv ...
+0:00F2 : ... and argc (they stay on the stack for main)
+0:00F4 : stdin = Input()
+0:0100 : stdout = Output()
+0:010C : stderr = stdout
+0:0112 : main(argc, argv)
+0:0118 : return code 0
+0:011A : restore the original stack
+0:0120 : back to the CLI
+0:0122 = _start_FromWB
+0:0122 : open dos.library
+0:0126 : wait for the Workbench startup message
+0:012A : keep it (WBenchMsg)
+0:0130 : push argv = WBenchMsg ...
+0:0132 : ... and argc = 0
+0:0136 : sm_ArgList
+0:013A : none?
+0:013C : a6 = DOSBase
+0:0144 : d1 = wa_Lock of the first WBArg (the program's directory)
+0:0148 : CurrentDir(lock)
+0:014C : main(0, WBenchMsg)
+0:0152 : return code 0
+0:0156 {
+_exit(code) - leave the program from anywhere: restore the startup
+stack, close dos.library and (for Workbench) reply the startup
+message inside Forbid() so Workbench cannot unload us too early.
+}
+0:0156 = _exit
+0:0156 : return code
+0:015A = ExitCommon
+0:015A : back to the stack _start was called with
+0:0160 : keep the code
+0:0162 : a6 = ExecBase
+0:0168 : dos.library open?
+0:0172 : CloseLibrary
+0:0176 : started from Workbench?
+0:017E : Forbid (stays on until we are gone)
+0:0182 : WBenchMsg
+0:0188 : ReplyMsg
+0:018C : return code in d0
+0:018E : back to the CLI / Workbench
+0:0190 = NoDOS
+0:0194 : AG_OpenLib | AO_DOSLib
+0:019E : Alert
+0:01A6 : return code 100
+0:01AA {
+WaitWBMsg - wait for and fetch the Workbench startup message on our
+process port (pr_MsgPort at +$5C).
+}
+0:01AA = WaitWBMsg
+0:01AE : WaitPort
+0:01B6 : GetMsg
+0:01BC {
+OpenDOS - open dos.library (any version); alert and exit on failure.
+}
+0:01BC = OpenDOS
+0:01C2 : OpenLibrary
+0:01C6 : DOSBase
+0:01CC : failed: alert
+0:01D0 = DOSName
+
+1:0010 = _stdin
+1:0014 = _stdout
+1:0018 = _stderr
+1:001C = InitialSP
+1:0020 = WBenchMsg
+1:0024 = CmdLen
+1:0028 = CmdLine
+1:002C = argv
+1:00AC = ArgBuf
+1:0010 : input file handle (-1 = none)
+1:0014 : output file handle
+1:0018 : error output (same as stdout)
+1:001C : stack pointer at entry, used by _exit
+1:0020 : Workbench startup message, 0 when started from the CLI
+1:002C : argv[] - room for 32 pointers
+1:00AC : the argument strings

@@ -1,0 +1,362 @@
+# Preferences - startup code (hunks 0/1) and the main program (hunk 10).
+
+0:0000 {
+=====================================================================
+Preferences - the Workbench 1.2 Preferences tool by Commodore-Amiga
+(written by Barry Walsh and Jon Prince, according to its own hidden
+credits). Amegas ships a copy in the root of its disk.
+
+The program is compiled C, but unlike Display it was built with the
+Green Hills compiler that Commodore used for the 1.x Workbench tools:
+functions do not build stack frames (arguments are read straight from
+N(a7), so their offsets move whenever something is pushed), d2-d7 and
+a2-a6 are callee-saved, and a C 'switch' becomes
+    move.w T(pc,Dn.w),Dn / jmp T(pc,Dn.w)
+followed by a table of 16-bit offsets from T (written here as
+"dc.w case_label-T"). The pseudo-C comments name stack arguments as
+a7[+$N] at the point where they are read.
+
+Layout of the executable:
+  hunks 0-1    startup code (_start, _exit) and its data
+  hunk 2       drawing helpers: page backgrounds and texts, option
+               highlighting, number formatting
+  hunk 4       the pointer editor (its own 8-colour screen)
+  hunks 5/6    pointer editor data, the gadget template tables
+  hunk 8       global variables: the Preferences copies, semaphores
+  hunk 10      main(), set-up, the main page and its gadget handler
+  hunk 11      the 112 Gadget structures, the NewWindow, strings
+  hunk 12      gadget list helpers, slider (mouse-move) tracking
+  hunk 14      the printer list read from DEVS:printers
+  hunk 16      reading/writing DEVS:system-configuration
+  hunks 18/19  graphic printer page, chip-memory images, the
+               (encrypted) credits
+  hunk 20      colour sliders of the main page
+  hunk 22      printer page
+  hunk 24      serial page
+  hunks 26-29  the clock task (live time display) and date maths
+  hunks 30-43  run-time support: division/multiplication, NewList,
+               CreatePort/DeletePort, CreateStdIO/CreateExtIO and the
+               library glue stubs
+
+Pages (all in one 640x200 window on the Workbench screen; a gadget's
+GadgetID is its index in the gadget array):
+  page 0  gadgets  0-44  main page: date/time, key repeat delay and
+                         speed, double-click time, text size (60/80
+                         columns), colours, screen centring, CLI
+                         on/off, Workbench interlace, mouse speed
+  page 1  gadgets 45-69  printer
+  page 2  gadgets 70-79  printer graphics (image, aspect, shade,
+                         threshold)
+  page 3  gadgets 80-93  pointer editor (on a separate screen)
+  page 4  gadgets 94-111 serial port
+Three Preferences copies are kept: Prefs (the working copy, applied
+live with SetPrefs), BackupPrefs (the sub pages edit their fields in
+Prefs; on Cancel they copy them back from here, on OK into here) and
+OriginalPrefs (restored when the whole program is cancelled).
+
+Easter eggs: clicking certain gadgets of the main page builds a code
+in EggCode (two bits per click, shifted in from the right). When a sub
+page is opened its value is frozen in EggCode2; if both 16-bit halves
+are equal and match a magic number, a particular click on that page
+shows one of the hidden credit lines in the window title. The lines
+are stored bit-inverted in hunk 19 and decoded at start-up.
+=====================================================================
+}
+0:0000 {
+_start - the same CBM startup code as in Display, plus: from
+Workbench it opens the tool window named in the icon (sm_ToolWindow)
+as stdin/stdout and makes it the process's console.
+}
+0:0000 = _start
+0:0120 = _start_FromWB
+0:0146 : CurrentDir(wa_Lock of the program's icon)
+0:014A : sm_ToolWindow
+0:0150 : MODE_OLDFILE
+0:0156 : DOSBase->Open(sm_ToolWindow)
+0:0172 : pr_ConsoleTask = the window's handler port
+0:0178 : main(0, WBenchMsg)
+0:0182 = _exit
+0:0186 = ExitCommon
+0:01BC = NoDOS
+0:01D6 = WaitWBMsg
+0:01E8 = OpenDOS
+0:01FC = DOSName
+1:0004 = ExecBase
+1:0010 = _stdin
+1:0014 = _stdout
+1:0018 = _stderr
+1:001C = InitialSP
+1:0020 = WBenchMsg
+1:0024 = CmdLen
+1:0028 = CmdLine
+1:002C = argv
+1:00AC = ArgBuf
+
+10:0000 {
+=====================================================================
+main - only one Preferences may run: if the public port
+"preferences_inuse.task" exists, quit at once, else create it.
+Initialise (libraries, gadgets, clock task), then run the main page
+until Save, Use or Cancel:
+  Save    store the printer chosen from the list, rename
+          SYS:System/CLI.info / CLI.noinfo to match "CLI on/off",
+          write DEVS:system-configuration, then SetPrefs
+  Use     SetPrefs only
+  Cancel  restore the original view position and SetPrefs(original)
+The Workbench interlace setting is not applied here (the original
+value is put back before SetPrefs): it takes effect after a reboot,
+when the saved file is read.
+BUG: if writing the file fails, Save silently behaves like Cancel.
+=====================================================================
+}
+10:0000 = main
+10:0072 = main_CopyPrinterName
+10:00A2 = main_TrimName
+10:00C2 = main_CopyCustomName
+10:01A4 = main_Apply
+10:01C8 = main_Cancel
+10:01F2 = main_Exit
+10:0004 : a3 = _exit
+10:000A : a4 -> Prefs.PrinterFilename
+10:0016 : FindPort("preferences_inuse.task")
+10:0024 : not running yet
+10:0028 : already running: _exit(0)
+10:0034 : CreatePort("preferences_inuse.task", 0)
+10:003A : InUsePort
+10:0046 : no port: _exit(0)
+10:004A : Init
+10:0058 : failed: _exit(1)
+10:005C : run the main page
+10:0062 : d4 = 0 Cancel, 1 Save, -2 Use
+10:0064 : Cancel
+10:0068 : a printer chosen from the list (index > 0)?
+10:0094 : PrinterFilename[i] = list name[i+1] (skip its leading space)
+10:00A6 : strip trailing blanks
+10:00BA : PrinterType = 0 (custom)
+10:00D2 : WorkName = the custom printer name buffer
+10:00E0 : key repeat delay 0 seconds ...
+10:00E8 : ... and less than 400000 us?
+10:00F4 : then make it 0.4 s
+10:00FE : double-click time 0 seconds ...
+10:0106 : ... and less than 200000 us?
+10:0112 : then make it 0.2 s
+10:011C : was the clock edited?
+10:0124 : yes: set the system clock
+10:012C : Save?
+10:0134 : CLI on?
+10:0148 : SYS:System/CLI.noinfo -> CLI.info (icon visible)
+10:015E : SYS:System/CLI.info -> CLI.noinfo (icon hidden)
+10:016C : WriteSysConfig(&Prefs)
+10:0176 : written: apply
+10:0184 : failed: back to the original view position ...
+10:0198 : ... and the original settings
+10:01A4 : keep the old Workbench interlace (needs a reboot)
+10:01BC : SetPrefs(&Prefs, 232, TRUE)
+10:01D4 : Cancel: original view position ...
+10:01E8 : ... SetPrefs(&OriginalPrefs, 232, TRUE)
+10:01F2 : stop the clock, close everything
+10:01FA : _exit(0)
+
+10:0204 {
+Init - open graphics and intuition (if either is missing an alert is
+shown again and again forever), copy the gadget images to chip memory
+and decode the credits, set up the two semaphores, read the current
+Preferences into the three copies, build the gadget array, read the
+clock and apply the view position. A 1x1 test window finds the
+Workbench screen, which is moved to the top while Preferences runs.
+Finally build the printer list and start the clock task. Returns 1.
+}
+10:0204 = Init
+10:0232 = Init_NoGfx
+10:0266 = Init_NoIntuition
+10:031E = Init_CopyBackup
+10:0332 = Init_CopyOriginal
+10:0466 = Init_FoundWB
+10:0208 : a2 -> Prefs
+10:0214 : a4 -> WBScreen
+10:0222 : OpenLibrary("graphics.library", 0)
+10:0230 : ok
+10:0242 : no graphics: alert ...
+10:024C : ... for ever
+10:0256 : OpenLibrary("intuition.library", 0)
+10:0276 : no intuition: alert ...
+10:0280 : ... for ever
+10:0282 : chip images, decode the credits
+10:028A : ok
+10:0298 : no memory: alert (with the intuition text)
+10:029E : free the images
+10:02AA : CloseLibrary(GfxBase)
+10:02B2 : CloseLibrary(IntuitionBase)
+10:02B6 : _exit(0)
+10:02CA : NewList(&SemaphoreList)
+10:02D6 : DrawSemaphore: guards drawing into the window
+10:02E4 : (kept on a private list)
+10:02F0 : ClockSemaphore: guards the clock fields
+10:030A : GetPrefs(&Prefs, 232)
+10:031E : BackupPrefs = Prefs
+10:0332 : OriginalPrefs = Prefs
+10:033A : paper length ...
+10:033E : ... into its integer gadget
+10:0346 : left margin ...
+10:0352 : right margin ...
+10:0362 : DateStamp(&ClockStamp)
+10:0368 : time as text
+10:036E : date as text
+10:0374 : build the 112 gadgets
+10:0382 : apply the view position from the Preferences
+10:0388 : FirstGadget index = 0
+10:038E : Page = 0
+10:0396 : NewWindow: TopEdge = 0 ...
+10:039C : ... LeftEdge = 0
+10:03A2 : 1 ...
+10:03AA : ... x 1 pixel
+10:03C2 : no IDCMP
+10:03C8 : flags
+10:03D2 : no gadgets
+10:03EC : title " Preferences"
+10:03F6 : WBENCHSCREEN
+10:0404 : maximum 640 ...
+10:0412 : ... x 200
+10:0420 : a tiny window, just to find the Workbench screen
+10:0426 : Window
+10:043E : failed: alert ...
+10:045C : ... close everything and _exit(0)
+10:046C : WBScreen = window->WScreen
+10:0472 : remember its TopEdge ...
+10:047C : ... and LeftEdge
+10:049E : move it to 0,0 (put back by Cleanup)
+10:04AA : close the test window
+10:04B0 : the real window: 640 ...
+10:04B8 : ... x 200
+10:04D2 : FirstGadget = the page-0 gadgets
+10:04D8 : IDCMP GADGETDOWN | GADGETUP | MOUSEMOVE
+10:04E0 : read the printer list (DEVS:printers)
+10:04E6 : find the current printer in it
+10:04EC : PrinterType = its list index
+10:04F4 : start the clock task
+
+10:0508 {
+MainPage - open the main window, set the font, draw page 0 with all
+the current settings and handle messages until Save, Use or Cancel.
+MOUSEMOVE messages update the slider being dragged (TrackSlider),
+all others go to MainGadget. Returns 0 Cancel, 1 Save, -2 Use.
+}
+10:0508 = MainPage
+10:0658 = MainPage_Wait
+10:0670 = MainPage_Msg
+10:06B2 = MainPage_Flush
+10:0524 : OpenWindow
+10:052E : ok
+10:053C : failed: alert ...
+10:0542 : ... and Cancel
+10:054E : the clock task may draw again
+10:055A : topaz 9 (TOPAZ_SIXTY)
+10:056A : SetFont(window->RPort, font)
+10:0576 : ok
+10:0582 : failed: the clock task must not draw ...
+10:058A : ... close the window ...
+10:059C : ... alert and Cancel
+10:05BC : DrawPage(rp, Page)
+10:05D4 : not page 0
+10:05DC : lock the window's RastPort
+10:05E8 : pointer and screen colours
+10:05F4 : DrawClock
+10:05FA : selected colour box = 15 (colour 0)
+10:0612 : frame it
+10:0620 : all highlights and sliders
+10:062C : unlock
+10:064E : RefreshGadgets(page gadgets, window, NULL)
+10:0668 : Wait(window port)
+10:0676 : IntuiMsg
+10:0680 : none: wait again
+10:0686 : MOUSEMOVE?
+10:068C : yes: follow the slider
+10:0694 : else MainGadget
+10:069C : still to be replied (sub pages reply themselves)?
+10:06A6 : ReplyMsg
+10:06AE : until Save/Use/Cancel
+10:06CE : reply anything left over
+10:06DA : CloseFont
+10:06E2 : the clock task must not draw any more
+10:06EA : CloseWindow
+10:06F4 : result - 1
+
+10:0700 {
+Cleanup - stop the clock task, put the Workbench screen back where it
+was, free the printer list and the chip images, close the libraries
+and delete the in-use port.
+}
+10:0700 = Cleanup
+10:0708 : StopClockTask
+10:0728 : Workbench screen back to its old position
+10:072E : free the printer list
+10:0734 : free the chip images
+10:0758 : DeletePort(InUsePort)
+
+10:0766 {
+SetScreenColors(prefs) - load the pointer colours 17-19 and colours
+0-3 of prefs into the Workbench screen's ViewPort.
+}
+10:0766 = SetScreenColors
+10:07A6 {
+LoadPrefsColors(which, viewport, prefs) - which = 0: pointer colours
+17-19 from prefs->color17..19; which != 0: colours 0-3 from
+prefs->color0..3.
+}
+10:07A6 = LoadPrefsColors
+10:0816 {
+SetColor12(viewport, n, $0RGB) - SetRGB4 with the 12-bit colour split
+into its components.
+}
+10:0816 = SetColor12
+10:0832 : red ...
+10:0840 : green ...
+10:084A : blue
+10:0868 : SetRGB4(vp, n, r, g, b)
+
+10:0878 {
+BuildGadgets - fill in the 112 Gadget structures from the template
+tables in hunk 6 (position, size, flags, activation, type), chain
+them, attach PropInfos and knob images to the proportional gadgets
+(type 3), StringInfos to the string gadgets (type 4) and images and
+texts to the boolean ones, give each its index as GadgetID and cut
+the chain into the five pages. Then set the slider knobs from the
+Preferences: key repeat delay, key repeat speed, double-click time
+and the screen centring gadget.
+}
+10:0878 = BuildGadgets
+10:089C = BuildGadgets_Loop
+10:089C : not the last gadget?
+10:08B8 : NextGadget = &Gadgets[i + 1]
+10:08C6 : last: NextGadget = NULL
+10:08DE : LeftEdge
+10:08F8 : TopEdge
+10:0912 : Width
+10:092C : Height
+10:0946 : Flags
+10:0960 : Activation
+10:0976 : GadgetType
+10:0986 : PROPGADGET?
+10:09B4 : SpecialInfo = next PropInfo (22 bytes)
+10:09D0 : GadgetRender = knob image
+10:09EC : SelectRender = same image
+10:0A00 : STRGADGET?
+10:0A22 : SpecialInfo = next StringInfo (36 bytes)
+10:0A2E : no image (a border is drawn instead)
+10:0A40 : GADGIMAGE?
+10:0A70 : GadgetRender = its image
+10:0A90 : GadgetText
+10:0AA0 : plain hit box: no image ...
+10:0AC4 : ... no text
+10:0AD0 : MutualExclude = 0
+10:0ADC : GadgetID = index
+10:0AE8 : UserData = 0
+10:0AF6 : end the page lists: after gadget 44 ...
+10:0AFA : ... 69 ...
+10:0AFE : ... 79 ...
+10:0B02 : ... 93
+10:0B06 : key repeat delay slider (gadget 35)
+10:0B22 : (seconds << 16 | micros / 15) / 2 - 1 = HorizPot
+10:0B38 : key repeat speed slider (gadget 36): inverted
+10:0B64 : double-click slider (gadget 37)
+10:0B92 : screen centring gadget (19): pots from the view offsets

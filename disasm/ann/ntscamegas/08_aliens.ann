@@ -1,0 +1,291 @@
+# Aliens: hardware-sprite enemies that drift down the screen.
+
+603EC {
+=====================================================================
+UpdateAliens - called every frame from WaitFrame.
+Up to six aliens. Each is drawn with three hardware sprites: 4 and 5
+attached (15 colours) and 7 as a one-colour shadow 8 pixels
+right/down. The six aliens share these sprites by re-use down the
+screen (each slot has its own sprite data block, chained), so they
+are kept in Y order and at least $13 lines apart.
+Collisions use the hardware: CLXDAT is latched at the start of the
+frame and only when the relevant bit is set are the candidates
+checked with a box test.
+=====================================================================
+}
+603EC : hardware collision bits
+603F2 : keep them (ClxDatHi/ClxDatLo)
+603F8 : (unused)
+603FA : animate on every 4th frame only
+60414 : a5 -> free aliens
+6041A : a6 -> active aliens
+60420 : start a new one when its delay is up
+60424 : move, collide, draw
+6042A : CLXDAT high byte (bits 15-8)
+6042B : CLXDAT low byte (bits 7-0)
+
+6042C {
+SpawnAlien - count down the delay of every waiting alien; the first
+one that reaches 0 is started, but only once the newest alien has
+moved at least $22 lines down. Its path is a random point in prv.md
+(pairs of Y,X words, used relative to the first pair) and its start X
+is random.
+}
+6042C : a5 -> free list
+60432 : a0 walks it
+60436 : next waiting alien
+60438 : end of the list?
+6043E : yes
+60442 : delay already 0?
+60446 : yes: try to start it
+6044A : count down
+60452 : reached 0?
+6045A : no: next
+6045E : a3 = newest active alien
+60460 : any?
+60466 : no: start
+6046A : still near the top?
+60470 : yes: not yet
+60474 : a3 -> prv.md ...
+6047A : ... at a random ...
+60480 : ... long-aligned offset
+60488 : path pointer
+6048A : path origin Y
+6048E : path origin X ...
+60492 : ... + 10
+60498 : random ...
+604A4 : ... $20-$11F
+604A8 : start X = random
+604B2 : Y = 0
+604B8 : graphics: first frame of this level's set
+604C0 : move it to the active list
+
+604C6 {
+ActivateAlien - put alien a2 at the front of the active list (the
+list's object pointers move down one slot; each slot keeps its own
+sprite data) and remove it from the free list.
+}
+604C6 : a5 -> free list
+604CC : a6 -> active list
+604D2 : terminate after slot 6
+604D6 : move the objects down one slot
+604F2 : new alien in slot 1 (top of the screen)
+604F4 : copy the free list ...
+604FC : ... entry by entry
+604FE : end?
+60502 : yes
+60506 : is it the new alien?
+6050A : no
+6050E : yes: drop it
+6051A : copy the shortened list back
+
+6052E {
+MoveAliens - move every active alien, then end the sprite chains
+after the last one.
+}
+6052E : a6 -> active list
+60534 : a1 walks it
+60536 : a2 = alien
+60538 : end of the list?
+6053E : yes
+60542 : move/collide/draw it
+60546 : next slot (16 bytes)
+60550 : first unused slot: end the sprite chains
+60556 : (sprite 5)
+6055C : (sprite 7)
+
+60564 {
+MoveAlien - next point of the path, collisions, sprite positions.
+Alien object: +0 path pointer.l, +4 Y.w, +6 X.w, +8 path origin Y.w,
++$A path origin X.w, +$C start delay.l, +$10 current frame.l.
+In: a2 = alien, a1 = its active-list slot.
+}
+60568 : a3 -> path
+6056A : path Y
+6056C : path X
+6056E : advance the path
+60570 : Y relative to the origin
+60574 : X relative to the origin
+60578 : X at most $12F
+60584 : X at least 1
+60590 : Y at least $0A
+6059C : alien in the slot above?
+605A6 : no
+605AA : its Y ...
+605AE : ... + $13 (sprite re-use needs the gap)
+605B2 : too close?
+605B4 : no
+605B8 : yes: push this alien's path ...
+605BA : ... down by the difference
+605C0 : Y = minimum
+605C2 : store Y
+605C6 : store X
+605CA : off the bottom?
+605CE : yes: remove it
+605D2 : touching the bat's planes?
+605DA : no
+605DE : low enough to be at the bat?
+605E2 : no
+605E6 : a0 -> bat
+605EC : bat X ...
+605EE : ... - 16
+605F2 : alien left of that?
+605F4 : yes
+605F8 : bat X + 32
+605FC : alien over the bat?
+605FE : yes: it explodes
+60602 : sprites 2/3 touching sprites 4/5?
+6060A : no
+6060E : ball 1
+6061A : close enough?
+60620 : yes: bounce the ball
+60624 : multiball?
+60640 : ball 2
+6064C : close enough?
+60652 : yes: bounce the ball
+60656 : laser active?
+60660 : no
+60664 : shot 2?
+6066A : no
+6067A : close enough?
+60680 : yes: alien destroyed
+60684 : shot 1?
+6068A : no
+6069A : close enough?
+606A0 : yes: alien destroyed
+606A4 : sprites 0/1 touching sprites 4/5?
+606AC : no
+606B0 : three balls?
+606BA : no
+606BE : ball 3 (sprite 1)
+606CA : close enough?
+606D0 : yes: bounce the ball
+606D4 : sprite 4 data of this slot
+606D8 : position it
+606DC : sprite 5 data
+606E8 : position it
+606EC : attach it to sprite 4
+606F2 : sprite 7 (shadow)
+606FE : 8 lines lower
+60700 : 8 pixels right
+60702 : position it
+60706 : animation frame due?
+6070C : yes
+
+60712 {
+HitBox - is the alien (d0 = X, d1 = Y) inside the box from -6 to +22
+around the ball or shot (d2 = X, d3 = Y)? Out: d4 = -1 yes, 0 no.
+}
+60712 : assume no
+60714 : X - 6
+60718 : left of it?
+6071E : X + 22
+60722 : right of it?
+60728 : Y - 6
+6072C : above it?
+60732 : Y + 22
+60736 : below it?
+6073C : hit
+
+60740 {
+AnimateAlien - next 16 x 16 frame ($80 bytes: planes 1/2 for sprite
+4, then planes 3/4 for sprite 5) into the slot's sprite data, plus a
+silhouette (OR of all planes) for the shadow sprite.
+}
+60740 : next frame
+6074A : end of the set (27 frames)?
+60758 : no
+6075C : yes: first frame
+60766 : a3 -> sprite 4 data
+6076A : a4 -> sprite 5 data
+6076E : a5 -> sprite 7 data
+60772 : 16 rows
+60774 : skip the control words
+6077A : planes 3/4
+6077E : planes 1/2
+60780 : silhouette = all planes ORed ...
+6078A : ... as plane A of the shadow
+6078C : plane B empty (colour 1)
+6078E : sprite 5 row
+60790 : sprite 4 row
+60792 : next row
+60798 : new ball directions (Y dir, X dir) after hitting an alien
+
+607AC {
+AlienHitByBall - the ball (a0) hit an alien: pick a random new
+direction (different from the current one), then destroy the alien.
+}
+607AC : random ...
+607B2 : ... entry 0-3
+607B8 : a5 -> table
+607C0 : d1 = new directions
+607C2 : same as now?
+607C6 : no
+607CA : yes: take the next entry
+607CE : set the ball's directions
+
+607D2 {
+AlienDestroyed - explosion sound and +100 points, then RemoveAlien.
+}
+607D2 : sound
+607D6 : +100
+
+607E0 {
+RemoveAlien - take alien a2 off the screen; it comes back after 150
+frames.
+}
+607E0 : no path
+607E2 : hide its sprites
+607F4 : Y = 0
+607F8 : comes back after 150 frames
+60800 : back to the free list
+
+60806 {
+DeactivateAlien - append a2 to the free list and remove it from the
+active list (the following objects move up one slot).
+}
+60806 : a6 -> active list
+6080C : a5 -> free list
+60814 : find the end of the free list
+6081A : append
+6081E : new end
+60820 : copy the active objects ...
+60828 : ... into a temporary list
+6082A : end?
+6082C : yes
+60830 : next slot
+60834 : the removed alien?
+60838 : no
+6083C : yes: drop it
+60846 : copy back into the slots
+60850 : next slot
+60854 : end?
+6085C : end the sprite chains after the last slot
+
+6086A {
+ResetAliens - no aliens on screen; the six wait 100, 200, 300, 2000,
+6000 and 6000 frames before they appear.
+}
+6086A : a0 -> free list
+60870 : alien 1 ...
+60878 : ... after 100 frames
+60880 : alien 2 ...
+60888 : ... after 200
+60890 : alien 3 ...
+60898 : ... after 300
+608A2 : alien 4 ...
+608AA : ... after 2000
+608B4 : alien 5 ...
+608BC : ... after 6000
+608C6 : alien 6 ...
+608CE : ... after 6000
+608D6 : end of the free list
+608D8 : a0 -> active list
+608DE : 6 slots
+608E0 : empty slot
+608E2 : hide its sprites
+608F4 : 0-3: the aliens animate when it is 0
+60906 : 6 slots: alien.l, sprite 4 data.l, sprite 5 data.l, sprite 7 data.l
+60986 : waiting aliens (0-terminated)
+609B2 : scratch list
+609DE : 6 alien objects of $14 bytes
